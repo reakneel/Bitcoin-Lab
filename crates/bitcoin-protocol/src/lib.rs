@@ -1,8 +1,10 @@
 //! Protocol primitives used by Bitcoin Lab.
 //!
-//! This crate deliberately delegates consensus-critical curve operations and
-//! Bitcoin consensus serialization to audited ecosystem libraries. It does
-//! not claim to be a standalone full node.
+//! Consensus-critical cryptography and transaction encoding use established
+//! Bitcoin ecosystem libraries; consensus arithmetic and wire framing are
+//! implemented here with explicit byte-level tests. This crate is not, by
+//! itself, a complete validating node.
 
+pub mod consensus;
 pub mod crypto;
 pub mod wire;
