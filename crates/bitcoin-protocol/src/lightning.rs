@@ -121,6 +121,13 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn route_queries_require_positive_amount_and_fee_limit() {
+        let client = LndClient::new("http://127.0.0.1:8080", "00").unwrap();
+        assert!(matches!(client.query_routes("destination", 0, 10).await, Err(LightningError::InvalidPaymentLimits)));
+        assert!(matches!(client.query_routes("destination", 1, 0).await, Err(LightningError::InvalidPaymentLimits)));
+    }
+
+    #[tokio::test]
     async fn payment_requires_nonzero_timeout_and_fee_limit() {
         let client = LndClient::new("http://127.0.0.1:8080", "00").unwrap();
         assert!(matches!(client.send_payment("invoice", 0, 10).await, Err(LightningError::InvalidPaymentLimits)));
