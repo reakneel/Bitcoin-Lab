@@ -1,0 +1,156 @@
+//! Authenticated JSON-RPC client for a real Bitcoin Core node.
+//!
+//! Bitcoin Core is the source of truth for chainstate and consensus decisions.
+//! This client delegates consensus-sensitive operations to the node.
+use std::sync::{atomic::{AtomicU64, Ordering}, Arc};
+use reqwest::{Client, StatusCode};
+use serde::Deserialize;
+use serde_json::{json, Value};
+use thiserror::Error;
+
+#[derive(Debug, Error)]
+pub enum CoreRpcError {
+    #[error("invalid RPC credentials")]
+    InvalidCredentials,
+    #[error("Bitcoin Core transport error: {0}")]
+    Transport(#[from] reqwest::Error),
+    #[error("Bitcoin Core returned invalid JSON: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("Bitcoin Core HTTP status: {0}")]
+    HttpStatus(StatusCode),
+    #[error("Bitcoin Core RPC error {code}: {message}")]
+    Rpc { code: i64, message: String },
+    #[error("Bitcoin Core RPC response omitted result")]
+    MissingResult,
+}
+
+#[derive(Debug, Deserialize)]
+struct RpcErrorObject { code: i64, message: String }
+#[derive(Debug, Deserialize)]
+struct RpcEnvelope { result: Option<Value>, error: Option<RpcErrorObject> }
+
+#[derive(Clone)]
+pub struct CoreRpcClient {
+    endpoint: String,
+    username: String,
+    password: String,
+    http: Client,
+    next_id: Arc<AtomicU64>,
+}
+
+impl CoreRpcClient {
+    pub fn new(endpoint: impl Into<String>, username: impl Into<String>, password: impl Into<String>) -> Result<Self, CoreRpcError> {
+        let username = username.into();
+        let password = password.into();
+        if username.is_empty() || password.is_empty() { return Err(CoreRpcError::InvalidCredentials); }
+        Ok(Self {
+            endpoint: endpoint.into().trim_end_matches('/').to_owned(),
+            username, password, http: Client::new(), next_id: Arc::new(AtomicU64::new(1)),
+        })
+    }
+
+    /// Construct from the contents of Bitcoin Core's .cookie file.
+    /// The cookie must stay in the host process and never reach browser code.
+    pub fn from_cookie(endpoint: impl Into<String>, cookie: &str) -> Result<Self, CoreRpcError> {
+        let (username, password) = cookie.split_once(':').ok_or(CoreRpcError::InvalidCredentials)?;
+        Self::new(endpoint, username, password)
+    }
+
+    pub async fn call(&self, method: &str, params: Value) -> Result<Value, CoreRpcError> {
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let response = self.http.post(&self.endpoint)
+            .basic_auth(&self.username, Some(&self.password))
+            .json(&json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))
+            .send().await?;
+        let status = response.status();
+        let bytes = response.bytes().await?;
+        let envelope: RpcEnvelope = serde_json::from_slice(&bytes)?;
+        if let Some(error) = envelope.error {
+            return Err(CoreRpcError::Rpc { code: error.code, message: error.message });
+        }
+        if !status.is_success() { return Err(CoreRpcError::HttpStatus(status)); }
+        envelope.result.ok_or(CoreRpcError::MissingResult)
+    }
+
+    pub async fn get_blockchain_info(&self) -> Result<Value, CoreRpcError> {
+        self.call("getblockchaininfo", json!([])).await
+    }
+    pub async fn get_network_info(&self) -> Result<Value, CoreRpcError> {
+        self.call("getnetworkinfo", json!([])).await
+    }
+    pub async fn get_block_hash(&self, height: u64) -> Result<String, CoreRpcError> {
+        self.call("getblockhash", json!([height])).await?
+            .as_str().map(str::to_owned).ok_or(CoreRpcError::MissingResult)
+    }
+    pub async fn get_block(&self, block_hash: &str, verbosity: u8) -> Result<Value, CoreRpcError> {
+        self.call("getblock", json!([block_hash, verbosity])).await
+    }
+    pub async fn get_block_header(&self, block_hash: &str, verbose: bool) -> Result<Value, CoreRpcError> {
+        self.call("getblockheader", json!([block_hash, verbose])).await
+    }
+    pub async fn get_tx_out(&self, txid: &str, vout: u32, include_mempool: bool) -> Result<Option<Value>, CoreRpcError> {
+        let value = self.call("gettxout", json!([txid, vout, include_mempool])).await?;
+        Ok((!value.is_null()).then_some(value))
+    }
+
+    /// Validate against Core's active chainstate and mempool policy.
+    /// This is not a substitute for full block validation via submitblock.
+    pub async fn test_mempool_accept(&self, raw_transactions: &[String]) -> Result<Value, CoreRpcError> {
+        self.call("testmempoolaccept", json!([raw_transactions])).await
+    }
+    /// Core performs full contextual block validation; null means accepted.
+    pub async fn submit_block(&self, raw_block_hex: &str) -> Result<Value, CoreRpcError> {
+        self.call("submitblock", json!([raw_block_hex])).await
+    }
+    pub async fn send_raw_transaction(&self, raw_transaction_hex: &str) -> Result<Value, CoreRpcError> {
+        self.call("sendrawtransaction", json!([raw_transaction_hex])).await
+    }
+    pub async fn get_raw_mempool(&self) -> Result<Value, CoreRpcError> {
+        self.call("getrawmempool", json!([])).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::{io::{AsyncReadExt, AsyncWriteExt}, net::TcpListener, task};
+
+    #[tokio::test]
+    async fn rpc_client_sends_authenticated_json_rpc_request() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = task::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = vec![0; 8192];
+            let count = socket.read(&mut request).await.unwrap();
+            let request = String::from_utf8_lossy(&request[..count]);
+            assert!(request.to_ascii_lowercase().contains("authorization: basic"));
+            assert!(request.contains("getblockchaininfo"));
+            let body = r#"{"result":{"chain":"regtest","blocks":0},"error":null,"id":1}"#;
+            let response = format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}", body.len(), body);
+            socket.write_all(response.as_bytes()).await.unwrap();
+        });
+        let client = CoreRpcClient::new(format!("http://{address}"), "bitcoinrpc", "test-password").unwrap();
+        let result = client.get_blockchain_info().await.unwrap();
+        assert_eq!(result["chain"], "regtest");
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn rpc_error_is_preserved() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = task::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = [0; 8192];
+            let _ = socket.read(&mut request).await.unwrap();
+            let body = r#"{"result":null,"error":{"code":-8,"message":"Block height out of range"},"id":1}"#;
+            let response = format!("HTTP/1.1 500 Internal Server Error\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}", body.len(), body);
+            socket.write_all(response.as_bytes()).await.unwrap();
+        });
+        let client = CoreRpcClient::new(format!("http://{address}"), "u", "p").unwrap();
+        let error = client.get_block_hash(999).await.unwrap_err();
+        assert!(matches!(error, CoreRpcError::Rpc { code: -8, .. }));
+        server.await.unwrap();
+    }
+}
