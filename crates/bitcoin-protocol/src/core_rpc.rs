@@ -204,7 +204,7 @@ mod tests {
             let (mut socket, _) = listener.accept().await.unwrap();
             let _request = read_http_request(&mut socket).await;
             let body = r#"{"result":null,"error":null,"id":1}"#;
-            let response = format!("HTTP/1.1 200 OK\\r\\ncontent-type: application/json\\r\\ncontent-length: {}\\r\\nconnection: close\\r\\n\\r\\n{}", body.len(), body);
+            let response = format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}", body.len(), body);
             socket.write_all(response.as_bytes()).await.unwrap();
         });
         let client = CoreRpcClient::new(format!("http://{address}"), "u", "p").unwrap();
