@@ -2,7 +2,7 @@
 //!
 //! Bitcoin Core is the source of truth for chainstate and consensus decisions.
 //! This client delegates consensus-sensitive operations to the node.
-use std::sync::{atomic::{AtomicU64, Ordering}, Arc};
+use std::{sync::{atomic::{AtomicU64, Ordering}, Arc}, time::Duration};
 use reqwest::{Client, StatusCode};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -20,14 +20,16 @@ pub enum CoreRpcError {
     HttpStatus(StatusCode),
     #[error("Bitcoin Core RPC error {code}: {message}")]
     Rpc { code: i64, message: String },
-    #[error("Bitcoin Core RPC response omitted result")]
+    #[error("Bitcoin Core RPC response omitted a string result")]
     MissingResult,
+    #[error("Bitcoin Core RPC response id did not match request")]
+    ResponseIdMismatch,
 }
 
 #[derive(Debug, Deserialize)]
 struct RpcErrorObject { code: i64, message: String }
 #[derive(Debug, Deserialize)]
-struct RpcEnvelope { #[serde(default)] result: Value, error: Option<RpcErrorObject> }
+struct RpcEnvelope { #[serde(default)] result: Value, error: Option<RpcErrorObject>, id: Value }
 
 #[derive(Clone)]
 pub struct CoreRpcClient {
@@ -45,14 +47,14 @@ impl CoreRpcClient {
         if username.is_empty() || password.is_empty() { return Err(CoreRpcError::InvalidCredentials); }
         Ok(Self {
             endpoint: endpoint.into().trim_end_matches('/').to_owned(),
-            username, password, http: Client::new(), next_id: Arc::new(AtomicU64::new(1)),
+            username, password, http: Client::builder().timeout(Duration::from_secs(30)).build()?, next_id: Arc::new(AtomicU64::new(1)),
         })
     }
 
     /// Construct from the contents of Bitcoin Core's .cookie file.
     /// The cookie must stay in the host process and never reach browser code.
     pub fn from_cookie(endpoint: impl Into<String>, cookie: &str) -> Result<Self, CoreRpcError> {
-        let (username, password) = cookie.split_once(':').ok_or(CoreRpcError::InvalidCredentials)?;
+        let (username, password) = cookie.trim().split_once(':').ok_or(CoreRpcError::InvalidCredentials)?;
         Self::new(endpoint, username, password)
     }
 
@@ -65,6 +67,7 @@ impl CoreRpcClient {
         let status = response.status();
         let bytes = response.bytes().await?;
         let envelope: RpcEnvelope = serde_json::from_slice(&bytes)?;
+        if envelope.id != json!(id) { return Err(CoreRpcError::ResponseIdMismatch); }
         if let Some(error) = envelope.error {
             return Err(CoreRpcError::Rpc { code: error.code, message: error.message });
         }
@@ -105,6 +108,41 @@ impl CoreRpcClient {
     pub async fn send_raw_transaction(&self, raw_transaction_hex: &str) -> Result<Value, CoreRpcError> {
         self.call("sendrawtransaction", json!([raw_transaction_hex])).await
     }
+
+    pub async fn get_block_count(&self) -> Result<u64, CoreRpcError> {
+        self.call("getblockcount", json!([])).await?
+            .as_u64().ok_or(CoreRpcError::MissingResult)
+    }
+    pub async fn get_best_block_hash(&self) -> Result<String, CoreRpcError> {
+        self.call("getbestblockhash", json!([])).await?
+            .as_str().map(str::to_owned).ok_or(CoreRpcError::MissingResult)
+    }
+    pub async fn get_chain_tips(&self) -> Result<Value, CoreRpcError> {
+        self.call("getchaintips", json!([])).await
+    }
+    pub async fn get_peer_info(&self) -> Result<Value, CoreRpcError> {
+        self.call("getpeerinfo", json!([])).await
+    }
+    pub async fn get_connection_count(&self) -> Result<u64, CoreRpcError> {
+        self.call("getconnectioncount", json!([])).await?
+            .as_u64().ok_or(CoreRpcError::MissingResult)
+    }
+    pub async fn add_node(&self, address: &str, command: &str) -> Result<Value, CoreRpcError> {
+        self.call("addnode", json!([address, command])).await
+    }
+    pub async fn disconnect_node(&self, address: &str) -> Result<Value, CoreRpcError> {
+        self.call("disconnectnode", json!([address])).await
+    }
+    pub async fn get_mempool_info(&self) -> Result<Value, CoreRpcError> {
+        self.call("getmempoolinfo", json!([])).await
+    }
+    pub async fn get_raw_transaction(&self, txid: &str, verbose: bool) -> Result<Value, CoreRpcError> {
+        self.call("getrawtransaction", json!([txid, verbose])).await
+    }
+    pub async fn generate_to_address(&self, blocks: u32, address: &str) -> Result<Value, CoreRpcError> {
+        self.call("generatetoaddress", json!([blocks, address])).await
+    }
+
     pub async fn get_raw_mempool(&self) -> Result<Value, CoreRpcError> {
         self.call("getrawmempool", json!([])).await
     }
