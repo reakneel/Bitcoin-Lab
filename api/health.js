@@ -17,7 +17,7 @@ export default function handler(request, response) {
     deployment: process.env.VERCEL_URL ?? "local",
     capabilities: {
       webInterface: true,
-      liveBitcoinRpc: false,
+      liveBitcoinRpcConfigured: Boolean(process.env.BITCOIN_RPC_URL && process.env.BITCOIN_RPC_USER && process.env.BITCOIN_RPC_PASSWORD),
       nativeLightning: false
     }
   });
