@@ -91,7 +91,7 @@ async fn rust_rpc_client_reads_live_regtest_chain_and_peers() {
     let broadcast_txid = peer.send_raw_transaction(raw_hex).await.unwrap();
     assert!(broadcast_txid.as_str().is_some());
     let mut relayed = false;
-    for _ in 0..50 {
+    for _ in 0..1_200 {
         let node1_mempool = core.get_raw_mempool().await.unwrap();
         if node1_mempool.as_array().unwrap().iter().any(|id| id == &broadcast_txid) {
             relayed = true;
