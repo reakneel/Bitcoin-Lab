@@ -11,8 +11,15 @@ Last implementation pass: December 2026
 - Added mock-server tests for authenticated RPC requests, null success results, and preservation of Core RPC errors.
 - Added a bounded, reorg-aware active-chain tracker that bootstraps recent header ancestry and emits disconnected/connected paths; unit tests cover reorg reconciliation, invalid branches, and history bounds.
 - Added a two-node Regtest acceptance script that checks P2P connection, block synchronization, a competing branch, and chain convergence after reorganization.
-- Added a CI job that installs a pinned Bitcoin Core release and runs the two-node Regtest acceptance workflow.
-- Retained the existing protocol primitives and explicitly scoped their limitations.
+- Added a CI job that installs a pinned Bitcoin Core 32.1 release, verifies the archive checksum, and runs the two-node Regtest acceptance workflow.
+
+## Latest verified CI
+
+- Workflow run: [CI #72](https://github.com/reakneel/Bitcoin-Lab/actions/runs/47155835098)
+- Result: all three jobs succeeded.
+- Rust workspace: 19 tests passed, 0 failed.
+- Web: production build succeeded; 7 tests passed across 4 test files.
+- Bitcoin Core 32.1 Regtest: two nodes connected over P2P, synchronized blocks, built competing branches, and converged after reorganization at height 103.
 
 ## Remaining implementation backlog
 
@@ -20,18 +27,15 @@ Last implementation pass: December 2026
 - No independent persistent UTXO database, block connect/disconnect, undo data, or chainstate recovery. The new chain tracker is an in-memory observer backed by Bitcoin Core, not a persistent chainstate implementation.
 - No independent complete block validator, subsidy/fee accounting, contextual lock-time validation, chain selection, or reorganization engine. These responsibilities are delegated to Bitcoin Core.
 - The standalone difficulty helper is not a complete network-parameterized difficulty engine; testnet minimum-difficulty rules and all network-specific exceptions are not implemented locally.
-- P2P code is still a transport/handshake/outbound-broadcast layer; it does not implement complete headers synchronization, block download/validation, inbound peer lifecycle, peer discovery/address management, inventory relay, compact blocks, or all BIP message state machines.
+- P2P code is still a transport/handshake/outbound-broadcast layer; it does not implement complete headers synchronization, block download/validation, inbound peer lifecycle, peer discovery/address management, inventory relay, compact blocks, or all BIP message state machines. The real two-node test validates Bitcoin Core's P2P implementation, not a complete independent implementation in this crate.
 - Lightning remains an LND REST/router adapter; native BOLT channel state, HTLC lifecycle, commitment transactions, and on-chain recovery are not implemented in this repository.
 
 ### Acceptance and hardening
-- Confirm the latest GitHub Actions run is green; do not infer success from commit creation.
 - Extend Regtest tests to invalid transaction rejection, mempool relay, restart persistence, peer disconnect/reconnect, and more than two competing branches.
 - Add fuzzing and differential tests against Bitcoin Core.
 - Add a three-node LND Regtest environment with funded channels and real multi-hop payment, failure, timeout, and recovery tests.
 - Add secret handling, RPC TLS/allowlist guidance, rate limiting, and production threat modeling before exposing any RPC integration beyond localhost.
 
-## Verification status
+## Scope statement
 
-- Source changes have been pushed to main.
-- The two-node Regtest workflow is now configured, but its result must be read from GitHub Actions before calling it passed.
-- A CI pass is not a substitute for production security review or full independent-node implementation.
+Bitcoin Lab is not yet an independent Bitcoin full node or a native Lightning implementation. The verified result proves that the current adapter, chain tracker, web app, and Bitcoin Core two-node Regtest harness build and pass their present tests. It does not prove full independent protocol implementation or production readiness.
