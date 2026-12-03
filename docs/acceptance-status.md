@@ -19,12 +19,12 @@ The Rust chain observer now supports an opt-in durable bounded header index (`Ch
 
 ## Latest verified CI
 
-- Workflow run: [CI #89](https://github.com/reakneel/Bitcoin-Lab/actions/runs/47159636056)
+- Workflow run: [CI #99](https://github.com/reakneel/Bitcoin-Lab/actions/runs/47160345450)
 - Result: all three jobs succeeded.
-- Rust workspace: 22 tests passed, 0 failed; one live-node integration test is intentionally ignored in the ordinary unit-test job.
+- Rust workspace: 26 tests passed, 0 failed; one live-node integration test is intentionally ignored in the ordinary unit-test job.
 - Web: production build succeeded; 7 tests passed across 4 test files.
 - Bitcoin Core 32.1 Regtest: two nodes connected over P2P, synchronized blocks, built competing branches, and converged after reorganization at height 103.
-- Live Rust RPC integration: 1 test passed against the running Regtest node, verifying chain info, block/header lookup, peer state, active chain tips, matured coinbase UTXO lookup, mempool inspection, rejection of a transaction with a nonexistent input, positive wallet-funded transaction acceptance, raw transaction broadcast, and durable chain-index reopen/resync.
+- Live Rust RPC integration: 1 test passed against the running Regtest node, verifying chain info, block/header lookup, peer state, active chain tips, matured coinbase UTXO lookup, mempool inspection, rejection of a transaction with a nonexistent input, positive wallet-funded transaction acceptance, raw transaction broadcast, propagation into the second node's mempool over P2P, and durable chain-index reopen/resync.
 - Restart acceptance: node 2 was stopped and restarted with the same data directory; its height and best-block hash survived restart, and it rejoined the P2P mesh with both nodes converged.
 
 ## Remaining implementation backlog
@@ -32,7 +32,7 @@ The Rust chain observer now supports an opt-in durable bounded header index (`Ch
 ### Independent node / protocol completeness
 - No independent persistent UTXO database, block connect/disconnect, undo data, or chainstate recovery. The new chain tracker persists only a bounded header observer cache backed by Bitcoin Core, not a persistent chainstate implementation.
 - No independent complete block validator, subsidy/fee accounting, contextual lock-time validation, chain selection, or reorganization engine. These responsibilities are delegated to Bitcoin Core.
-- The standalone difficulty helper is not a complete network-parameterized difficulty engine; testnet minimum-difficulty rules and all network-specific exceptions are not implemented locally.
+- Difficulty calculation now models mainnet-style retargets, testnet minimum-difficulty behavior, and regtest no-retargeting, but it is not a full contextual header validator and does not cover every deployment/network-specific consensus rule.
 - P2P code is still a transport/handshake/outbound-broadcast layer; it does not implement complete headers synchronization, block download/validation, inbound peer lifecycle, peer discovery/address management, inventory relay, compact blocks, or all BIP message state machines. The real two-node test validates Bitcoin Core's P2P implementation, not a complete independent implementation in this crate.
 - Lightning remains an LND REST/router adapter; native BOLT channel state, HTLC lifecycle, commitment transactions, and on-chain recovery are not implemented in this repository.
 
