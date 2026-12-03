@@ -74,6 +74,55 @@ pub fn retarget(previous_bits: u32, actual_timespan: u64, target_timespan: u64, 
     target_to_compact(&capped)
 }
 
+#[derive(Debug, Clone)]
+pub struct DifficultyParams {
+    pub interval: u32,
+    pub target_timespan: u64,
+    pub target_spacing: u64,
+    pub pow_limit: BigUint,
+    pub allow_min_difficulty: bool,
+    pub no_retargeting: bool,
+}
+
+/// Contextual next-work calculation for Bitcoin-style networks.
+/// For testnet-style minimum difficulty, previous_non_min_bits must be the
+/// most recent non-minimum-difficulty bits in the current retarget interval.
+/// This calculates expected nBits only; it does not validate MTP, ancestry,
+/// checkpoints, or the complete contextual consensus rules.
+pub fn expected_next_work_bits_for_network(
+    next_height: u32,
+    candidate_time: u64,
+    previous_time: u64,
+    previous_bits: u32,
+    previous_non_min_bits: Option<u32>,
+    first_block_time: u64,
+    params: &DifficultyParams,
+) -> Result<u32, ConsensusError> {
+    if params.interval == 0 || params.target_timespan == 0 || params.target_spacing == 0
+        || params.pow_limit.is_zero() {
+        return Err(ConsensusError::InvalidRetargetParameters);
+    }
+    if params.no_retargeting { return Ok(previous_bits); }
+    if next_height % params.interval != 0 {
+        if params.allow_min_difficulty {
+            let pow_limit_bits = target_to_compact(&params.pow_limit)?;
+            if candidate_time > previous_time.saturating_add(params.target_spacing.saturating_mul(2)) {
+                return Ok(pow_limit_bits);
+            }
+            if previous_bits == pow_limit_bits {
+                return previous_non_min_bits.ok_or(ConsensusError::InvalidRetargetParameters);
+            }
+        }
+        return Ok(previous_bits);
+    }
+    retarget(
+        previous_bits,
+        previous_time.saturating_sub(first_block_time),
+        params.target_timespan,
+        &params.pow_limit,
+    )
+}
+
 
 /// Calculate the next block's difficulty bits at a standard retarget boundary.
 ///
@@ -141,6 +190,33 @@ mod tests {
         assert_eq!(
             adjusted,
             retarget(0x1c0fffff, 100, 1_209_600, &limit).unwrap()
+        );
+    }
+
+    #[test]
+    fn network_difficulty_rules_cover_testnet_and_regtest_exceptions() {
+        let pow_limit = compact_to_target(0x1d00ffff).unwrap();
+        let mainnet = DifficultyParams {
+            interval: 2016, target_timespan: 1_209_600, target_spacing: 600,
+            pow_limit: pow_limit.clone(), allow_min_difficulty: false, no_retargeting: false,
+        };
+        assert_eq!(
+            expected_next_work_bits_for_network(100, 100_000, 99_000, 0x1c0fffff, None, 0, &mainnet).unwrap(),
+            0x1c0fffff
+        );
+        let testnet = DifficultyParams { allow_min_difficulty: true, ..mainnet.clone() };
+        assert_eq!(
+            expected_next_work_bits_for_network(100, 101_201, 100_000, 0x1c0fffff, None, 0, &testnet).unwrap(),
+            target_to_compact(&pow_limit).unwrap()
+        );
+        assert_eq!(
+            expected_next_work_bits_for_network(100, 100_100, 100_000, target_to_compact(&pow_limit).unwrap(), Some(0x1c0fffff), 0, &testnet).unwrap(),
+            0x1c0fffff
+        );
+        let regtest = DifficultyParams { no_retargeting: true, allow_min_difficulty: true, ..mainnet };
+        assert_eq!(
+            expected_next_work_bits_for_network(2016, 9_999_999, 100_000, 0x207fffff, None, 0, &regtest).unwrap(),
+            0x207fffff
         );
     }
 
