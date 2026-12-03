@@ -87,6 +87,10 @@ async fn rust_rpc_client_reads_live_regtest_chain_and_peers() {
     eprintln!("node 2 peers before tx relay: {node2_peers_before}");
     let node1_peers_before = core.get_peer_info().await.unwrap();
     eprintln!("node 1 peers before tx relay: {node1_peers_before}");
+    let node2_network_before = peer.get_network_info().await.unwrap();
+    eprintln!("node 2 network info before tx relay: {node2_network_before}");
+    let node1_network_before = core.get_network_info().await.unwrap();
+    eprintln!("node 1 network info before tx relay: {node1_network_before}");
     let broadcast_txid = peer.send_raw_transaction(raw_hex).await.unwrap();
     assert!(broadcast_txid.as_str().is_some());
     let mut relayed = false;
@@ -101,7 +105,8 @@ async fn rust_rpc_client_reads_live_regtest_chain_and_peers() {
     if !relayed {
         let node1_mempool = core.get_raw_mempool().await.unwrap();
         let node2_mempool = peer.get_raw_mempool().await.unwrap();
-        panic!("transaction was not relayed from node 2 to node 1; node1_peers={node1_peers_before}; node2_peers={node2_peers_before}; node1_mempool={node1_mempool}; node2_mempool={node2_mempool}");
+        let entry = peer.call("getmempoolentry", serde_json::json!([broadcast_txid])).await.unwrap();
+        panic!("transaction was not relayed from node 2 to node 1; node1_network={node1_network_before}; node2_network={node2_network_before}; node1_peers={node1_peers_before}; node2_peers={node2_peers_before}; node1_mempool={node1_mempool}; node2_mempool={node2_mempool}; node2_entry={entry}");
     }
 
     let tips = core.get_chain_tips().await.unwrap();
