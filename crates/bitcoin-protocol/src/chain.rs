@@ -97,10 +97,9 @@ impl ChainTracker {
         if self.recent.is_empty() {
             let mut cursor = tip;
             let mut history_reversed = vec![cursor.clone()];
-            while history_reversed.len() < self.max_history && cursor.height > 0 {
-                if history_reversed.len() >= self.max_scan {
-                    return Err(ChainError::ScanLimit);
-                }
+            while history_reversed.len() < self.max_history
+                && history_reversed.len() < self.max_scan
+                && cursor.height > 0 {
                 let previous = cursor.previous_block_hash.as_deref()
                     .ok_or(ChainError::InvalidResponse("non-genesis block has no parent"))?;
                 let parent = Self::fetch_block_ref(core, previous).await?;
