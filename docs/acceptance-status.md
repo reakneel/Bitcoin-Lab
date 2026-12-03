@@ -11,15 +11,17 @@ The Rust chain observer now supports an opt-in durable bounded header index (`Ch
 - Added RPC methods for chain/network information, block hash/block/header retrieval, UTXO queries, mempool acceptance, raw transaction broadcast, block submission, peer inspection/control, and Regtest block generation.
 - Routed transaction acceptance and block submission through the connected Bitcoin Core node rather than claiming local partial script validation is full consensus.
 - Added mock-server tests for authenticated RPC requests, null success results, and preservation of Core RPC errors.
-- Added a bounded, reorg-aware active-chain tracker that bootstraps recent header ancestry and emits disconnected/connected paths; unit tests cover reorg reconciliation, invalid branches, and history bounds.
+- Added live wallet-backed Regtest coverage that constructs/funds/signs/finalizes a PSBT, verifies positive `testmempoolaccept`, broadcasts via the Rust `sendrawtransaction` method, and checks the resulting mempool entry.
+- Hardened P2P version/verack handling with minimum protocol-version checks, self-connection nonce detection, duplicate-verack rejection, and a byte-layout test.
+- Added a bounded, reorg-aware active-chain tracker with an opt-in durable JSON header index, atomic replacement, version/hash/ancestry validation, and reopen/resync support; unit tests cover reorg reconciliation, malformed stores, invalid branches, and history bounds.
 - Added a two-node Regtest acceptance script that checks P2P connection, block synchronization, a competing branch, and chain convergence after reorganization.
 - Added a CI job that installs a pinned Bitcoin Core 32.1 release, verifies the archive checksum, and runs the two-node Regtest acceptance workflow.
 
 ## Latest verified CI
 
-- Workflow run: [CI #88](https://github.com/reakneel/Bitcoin-Lab/actions/runs/47159457783)
+- Workflow run: [CI #89](https://github.com/reakneel/Bitcoin-Lab/actions/runs/47159636056)
 - Result: all three jobs succeeded.
-- Rust workspace: 21 tests passed, 0 failed; one live-node integration test is intentionally ignored in the ordinary unit-test job.
+- Rust workspace: 22 tests passed, 0 failed; one live-node integration test is intentionally ignored in the ordinary unit-test job.
 - Web: production build succeeded; 7 tests passed across 4 test files.
 - Bitcoin Core 32.1 Regtest: two nodes connected over P2P, synchronized blocks, built competing branches, and converged after reorganization at height 103.
 - Live Rust RPC integration: 1 test passed against the running Regtest node, verifying chain info, block/header lookup, peer state, active chain tips, matured coinbase UTXO lookup, mempool inspection, rejection of a transaction with a nonexistent input, positive wallet-funded transaction acceptance, raw transaction broadcast, and durable chain-index reopen/resync.
