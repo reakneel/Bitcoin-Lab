@@ -89,12 +89,19 @@ jobs:
           # Restart node 2 from the same datadir and require its active chain to survive.
           BEFORE_RESTART_HASH=$(bitcoin-cli -regtest -datadir="$DATADIR2" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" -rpcport=29443 getbestblockhash)
           bitcoin-cli -regtest -datadir="$DATADIR2" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" -rpcport=29443 stop
+          # RPC stops accepting requests before the daemon releases its datadir lock.
+          # Wait for the actual node process to exit before starting it again.
           for attempt in $(seq 1 60); do
-            if ! bitcoin-cli -regtest -datadir="$DATADIR2" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" -rpcport=29443 getblockcount >/dev/null 2>&1; then
+            if ! pgrep -f "[b]itcoind.*-datadir=$DATADIR2" >/dev/null; then
               break
             fi
             sleep 1
           done
+          if pgrep -f "[b]itcoind.*-datadir=$DATADIR2" >/dev/null; then
+            echo "Bitcoin Core node 2 did not exit after stop."
+            cat "$DEBUG_LOG2" || true
+            exit 1
+          fi
           if ! bitcoind -regtest -daemonwait -server -datadir="$DATADIR2" \
             -debuglogfile="$DEBUG_LOG2" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" \
             -rpcbind=127.0.0.1 -rpcallowip=127.0.0.1 -port=19444 -rpcport=29443 \
