@@ -8,7 +8,7 @@ Bitcoin Lab is a protocol laboratory with a browser learning interface and a Rus
 - **Block headers and difficulty research:** exact 80-byte header serialization, double-SHA-256 block hash, compact target conversion, proof-of-work comparison, and a height-gated retarget arithmetic helper. This helper is not a full network-parameterized contextual difficulty engine.
 - **Transactions:** canonical Bitcoin consensus serialization/deserialization and txid/wtxid access through rust-bitcoin.
 - **Bitcoin Core RPC:** authenticated JSON-RPC 1.0 client supporting chain/network information, block and header retrieval, UTXO queries, mempool acceptance, raw transaction broadcast, block submission, and peer/mempool inspection.
-- **Chain tracking:** reorg-aware active-chain observer that bootstraps a bounded recent-header window and emits connected/disconnected paths from Bitcoin Core's selected chain.
+- **Chain tracking:** reorg-aware active-chain observer that bootstraps a bounded recent-header window, emits connected/disconnected paths, and can persist/recover its validated header window through an atomic JSON-file replacement. This is a header index, not a UTXO database or independent chainstate.
 - **Validation boundary:** transaction acceptance is delegated to Core against its active UTXO set and mempool policy; block submission delegates full contextual block validation to Core.
 - **P2P primitives:** Bitcoin message envelope framing, async TCP transport, version/verack handshake, and outbound peer broadcasting. This is not a complete independent P2P node.
 - **Lightning:** authenticated LND REST adapter for node info, route queries, and Router.SendPayment. LND performs route selection and HTLC forwarding.
