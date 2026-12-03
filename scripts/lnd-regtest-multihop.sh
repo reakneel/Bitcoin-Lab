@@ -14,6 +14,7 @@ RPC_PASSWORD=lightning-ci-regtest-password
 BITCOIN_DIR="$RUNNER_TEMP/lnd-bitcoin"
 LND_ROOT="$RUNNER_TEMP/lnd-mesh"
 LOG_DIR="$RUNNER_TEMP/lnd-logs"
+LND_PIDS=()
 mkdir -p "$BITCOIN_DIR" "$LND_ROOT" "$LOG_DIR"
 
 lncli_for() {
@@ -29,8 +30,15 @@ cleanup() {
     name="${item%%:*}"; rpc="${item##*:}"
     lncli_for "$name" "$rpc" stop >/dev/null 2>&1 || true
   done
+  for pid in "${LND_PIDS[@]}"; do
+    for attempt in $(seq 1 15); do
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 1
+    done
+    kill "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+  done
   "$BITCOIN_CLI" -regtest -datadir="$BITCOIN_DIR" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" stop >/dev/null 2>&1 || true
-  wait || true
 }
 trap cleanup EXIT
 
@@ -54,6 +62,7 @@ start_lnd() {
     --listen=127.0.0.1:"$p2p" --rpclisten=127.0.0.1:"$rpc" \
     --restlisten=127.0.0.1:"$rest" --no-rest-tls --debuglevel=info \
     >"$LOG_DIR/$name.log" 2>&1 &
+  LND_PIDS+=("$!")
 }
 
 start_lnd alice 9735 10009 8080
