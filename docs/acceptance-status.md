@@ -19,7 +19,7 @@ The Rust chain observer now supports an opt-in durable bounded header index (`Ch
 
 ## Latest verified CI
 
-- Workflow run: [CI #140](https://github.com/reakneel/Bitcoin-Lab/actions/runs/47163544672)
+- Workflow run: [CI #144](https://github.com/reakneel/Bitcoin-Lab/actions/runs/47163830183)
 - Result: all three jobs succeeded.
 - Rust workspace: 34 tests passed, 0 failed; two live-node integration tests are intentionally ignored in the ordinary unit-test job and run explicitly in their Regtest jobs.
 - Web: production build succeeded; 7 tests passed across 4 test files.
