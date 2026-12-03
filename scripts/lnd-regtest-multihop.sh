@@ -118,8 +118,11 @@ wait_for "Alice-Bob channel confirmation" alice_channel_active
 wait_for "Bob-Carol channel confirmation" bob_channel_active
 
 route_ready() {
-  lncli_for alice 10009 queryroutes "$CAROL_PUB" 1000 \
-    | jq -e '.routes | any(.[]; (.hops | length) >= 2)' >/dev/null 2>&1
+  if ! lncli_for alice 10009 queryroutes --fee_limit=100 "$CAROL_PUB" 1000 \
+    >"$LOG_DIR/routes.json" 2>"$LOG_DIR/routes.err"; then
+    return 1
+  fi
+  jq -e '.routes | any(.[]; (.hops | length) >= 2)' "$LOG_DIR/routes.json" >/dev/null 2>&1
 }
 wait_for "two-hop gossip route" route_ready
 
