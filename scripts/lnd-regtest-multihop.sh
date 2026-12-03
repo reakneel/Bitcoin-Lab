@@ -28,7 +28,7 @@ cleanup() {
   set +e
   for item in "alice:10009" "bob:10010" "carol:10011"; do
     name="${item%%:*}"; rpc="${item##*:}"
-    lncli_for "$name" "$rpc" stop >/dev/null 2>&1 || true
+    timeout 10s "$LNCLI" --network=regtest --lnddir="$LND_ROOT/$name" --rpcserver="127.0.0.1:$rpc" stop >/dev/null 2>&1 || true
   done
   for pid in "${LND_PIDS[@]}"; do
     for attempt in $(seq 1 15); do
@@ -38,7 +38,7 @@ cleanup() {
     kill "$pid" 2>/dev/null || true
     wait "$pid" 2>/dev/null || true
   done
-  "$BITCOIN_CLI" -regtest -datadir="$BITCOIN_DIR" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" stop >/dev/null 2>&1 || true
+  timeout 10s "$BITCOIN_CLI" -regtest -datadir="$BITCOIN_DIR" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" stop >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
