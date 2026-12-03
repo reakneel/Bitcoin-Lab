@@ -25,6 +25,31 @@ where
     F: FnMut(&OutPoint) -> Option<TxOut>,
 {
     verify_transaction_with_flags(transaction, &mut prevout, flags)
+
+    #[test]
+    fn op_true_prevout_passes_core_script_engine() {
+        let tx = Transaction {
+            version: Version::TWO,
+            lock_time: LockTime::ZERO,
+            input: vec![TxIn {
+                previous_output: OutPoint::null(),
+                script_sig: ScriptBuf::new(),
+                sequence: Sequence::MAX,
+                witness: Witness::new(),
+            }],
+            output: vec![TxOut {
+                value: Amount::ZERO,
+                script_pubkey: ScriptBuf::new(),
+            }],
+        };
+        let prevout = TxOut {
+            value: Amount::ZERO,
+            script_pubkey: ScriptBuf::from_bytes(vec![0x51]),
+        };
+
+        verify_inputs_with_flags(&tx, |_| Some(prevout.clone()), 0)
+            .expect("OP_TRUE spend is valid under the selected script flags");
+    }
 }
 
 #[cfg(test)]
