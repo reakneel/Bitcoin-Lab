@@ -25,31 +25,6 @@ where
     F: FnMut(&OutPoint) -> Option<TxOut>,
 {
     verify_transaction_with_flags(transaction, &mut prevout, flags)
-
-    #[test]
-    fn op_true_prevout_passes_core_script_engine() {
-        let tx = Transaction {
-            version: Version::TWO,
-            lock_time: LockTime::ZERO,
-            input: vec![TxIn {
-                previous_output: OutPoint::null(),
-                script_sig: ScriptBuf::new(),
-                sequence: Sequence::MAX,
-                witness: Witness::new(),
-            }],
-            output: vec![TxOut {
-                value: Amount::ZERO,
-                script_pubkey: ScriptBuf::new(),
-            }],
-        };
-        let prevout = TxOut {
-            value: Amount::ZERO,
-            script_pubkey: ScriptBuf::from_bytes(vec![0x51]),
-        };
-
-        verify_inputs_with_flags(&tx, |_| Some(prevout.clone()), 0)
-            .expect("OP_TRUE spend is valid under the selected script flags");
-    }
 }
 
 #[cfg(test)]
@@ -59,9 +34,8 @@ mod tests {
         absolute::LockTime, transaction::Version, Amount, ScriptBuf, Sequence, TxIn, Witness,
     };
 
-    #[test]
-    fn missing_prevout_is_rejected_before_script_execution() {
-        let tx = Transaction {
+    fn spending_tx() -> Transaction {
+        Transaction {
             version: Version::TWO,
             lock_time: LockTime::ZERO,
             input: vec![TxIn {
@@ -74,9 +48,22 @@ mod tests {
                 value: Amount::ZERO,
                 script_pubkey: ScriptBuf::new(),
             }],
-        };
+        }
+    }
 
-        let result = verify_inputs_with_flags(&tx, |_| None, 0);
+    #[test]
+    fn missing_prevout_is_rejected_before_script_execution() {
+        let result = verify_inputs_with_flags(&spending_tx(), |_| None, 0);
         assert!(matches!(result, Err(TxVerifyError::UnknownSpentOutput(_))));
+    }
+
+    #[test]
+    fn op_true_prevout_passes_core_script_engine() {
+        let prevout = TxOut {
+            value: Amount::ZERO,
+            script_pubkey: ScriptBuf::from_bytes(vec![0x51]),
+        };
+        verify_inputs_with_flags(&spending_tx(), |_| Some(prevout.clone()), 0)
+            .expect("OP_TRUE spend is valid under the selected script flags");
     }
 }
