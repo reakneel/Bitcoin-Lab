@@ -1,69 +1,26 @@
-//! Transaction input-script verification using rust-bitcoin optional
-//! Bitcoin Core libconsensus binding.
+//! Consensus-sensitive transaction and block validation through Bitcoin Core.
 //!
-//! This validates each input against its supplied previous output. It does
-//! NOT validate block structure, UTXO existence/history, coinbase maturity,
-//! fees, lock-time context, or chain-level consensus rules. Callers must
-//! resolve each prevout from a validated chainstate and choose activation-
-//! appropriate script flags for the block height.
-use bitcoin::{
-    consensus::validation::{verify_transaction_with_flags, TxVerifyError},
-    OutPoint, Transaction, TxOut,
-};
+//! The Core node owns the active chainstate and applies its current network
+//! rules. Mempool acceptance includes consensus checks and local policy; block
+//! submission invokes full contextual block validation. Neither operation is
+//! reimplemented in this crate.
+use serde_json::Value;
+use crate::core_rpc::{CoreRpcClient, CoreRpcError};
 
-/// Verify every transaction input against its previous output.
-///
-/// The prevout callback must return each spent output exactly once and must
-/// be backed by the caller chainstate. Flags are Bitcoin Core script
-/// verification flags for the applicable network and block height.
-pub fn verify_inputs_with_flags<F>(
-    transaction: &Transaction,
-    mut prevout: F,
-    flags: u32,
-) -> Result<(), TxVerifyError>
-where
-    F: FnMut(&OutPoint) -> Option<TxOut>,
-{
-    verify_transaction_with_flags(transaction, &mut prevout, flags)
+/// Ask the connected Bitcoin Core node to validate a raw transaction against
+/// its active UTXO set and mempool policy.
+pub async fn test_transaction(
+    core: &CoreRpcClient,
+    raw_transaction_hex: &str,
+) -> Result<Value, CoreRpcError> {
+    core.test_mempool_accept(&[raw_transaction_hex.to_owned()]).await
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use bitcoin::{
-        absolute::LockTime, transaction::Version, Amount, ScriptBuf, Sequence, TxIn, Witness,
-    };
-
-    fn spending_tx() -> Transaction {
-        Transaction {
-            version: Version::TWO,
-            lock_time: LockTime::ZERO,
-            input: vec![TxIn {
-                previous_output: OutPoint::null(),
-                script_sig: ScriptBuf::new(),
-                sequence: Sequence::MAX,
-                witness: Witness::new(),
-            }],
-            output: vec![TxOut {
-                value: Amount::ZERO,
-                script_pubkey: ScriptBuf::new(),
-            }],
-        }
-    }
-
-    #[test]
-    fn missing_prevout_is_rejected_before_script_execution() {
-        let result = verify_inputs_with_flags(&spending_tx(), |_| None, 0);
-        assert!(matches!(result, Err(TxVerifyError::UnknownSpentOutput(_))));
-    }
-
-    #[test]
-    fn op_true_prevout_passes_core_script_engine() {
-        let prevout = TxOut {
-            value: Amount::ZERO,
-            script_pubkey: ScriptBuf::from_bytes(vec![0x51]),
-        };
-        verify_inputs_with_flags(&spending_tx(), |_| Some(prevout.clone()), 0)
-            .expect("OP_TRUE spend is valid under the selected script flags");
-    }
+/// Submit a serialized block to Bitcoin Core for contextual validation.
+/// A null result means accepted; a string describes a rejection.
+pub async fn submit_block(
+    core: &CoreRpcClient,
+    raw_block_hex: &str,
+) -> Result<Value, CoreRpcError> {
+    core.submit_block(raw_block_hex).await
 }
