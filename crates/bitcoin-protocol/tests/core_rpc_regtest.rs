@@ -6,7 +6,9 @@ async fn rust_rpc_client_reads_live_regtest_chain_and_peers() {
     let endpoint = std::env::var("BITCOIN_RPC_URL").expect("BITCOIN_RPC_URL");
     let username = std::env::var("BITCOIN_RPC_USER").expect("BITCOIN_RPC_USER");
     let password = std::env::var("BITCOIN_RPC_PASSWORD").expect("BITCOIN_RPC_PASSWORD");
+    let peer_endpoint = std::env::var("BITCOIN_RPC_URL_2").expect("BITCOIN_RPC_URL_2");
     let core = CoreRpcClient::new(endpoint.clone(), username.clone(), password.clone()).unwrap();
+    let peer = CoreRpcClient::new(peer_endpoint, username.clone(), password.clone()).unwrap();
     let wallet = CoreRpcClient::new(
         format!("{endpoint}/wallet/bitcoin-lab-acceptance"),
         username,
@@ -81,6 +83,18 @@ async fn rust_rpc_client_reads_live_regtest_chain_and_peers() {
     assert!(broadcast_txid.as_str().is_some());
     let mempool_after_broadcast = core.get_raw_mempool().await.unwrap();
     assert!(mempool_after_broadcast.as_array().unwrap().iter().any(|id| id == &broadcast_txid));
+
+    // The connected second Core node must receive the transaction through P2P relay.
+    let mut relayed = false;
+    for _ in 0..50 {
+        let peer_mempool = peer.get_raw_mempool().await.unwrap();
+        if peer_mempool.as_array().unwrap().iter().any(|id| id == &broadcast_txid) {
+            relayed = true;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert!(relayed, "transaction was not relayed to the connected peer");
 
     let tips = core.get_chain_tips().await.unwrap();
     assert!(tips.as_array().is_some_and(|items| {
