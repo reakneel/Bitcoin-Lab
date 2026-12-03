@@ -28,7 +28,7 @@ fn version_payload(version: i32, nonce: u64) -> Vec<u8> {
     p.extend_from_slice(&[0u8;16]); p.extend_from_slice(&0u16.to_be_bytes());
     p.extend_from_slice(&0u64.to_le_bytes()); p.extend_from_slice(&[0u8;16]);
     p.extend_from_slice(&0u16.to_be_bytes()); p.extend_from_slice(&nonce.to_le_bytes());
-    p.push(0); p.extend_from_slice(&0i32.to_le_bytes()); p.push(0); p
+    p.push(0); p.extend_from_slice(&0i32.to_le_bytes()); p.push(1); p
 }
 pub async fn handshake(stream: &mut TcpStream, magic: [u8;4], version: i32, nonce: u64) -> Result<(),P2pError> {
     write_message(stream,&WireMessage{magic,command:"version".into(),payload:version_payload(version,nonce)}).await?;
@@ -90,7 +90,7 @@ mod tests {
         assert_eq!(u64::from_le_bytes(payload[72..80].try_into().unwrap()), 0x0102030405060708);
         assert_eq!(payload[80], 0);
         assert_eq!(i32::from_le_bytes(payload[81..85].try_into().unwrap()), 0);
-        assert_eq!(payload[85], 0);
+        assert_eq!(payload[85], 1);
     }
 
     #[tokio::test]
