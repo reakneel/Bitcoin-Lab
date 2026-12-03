@@ -19,14 +19,14 @@ The Rust chain observer now supports an opt-in durable bounded header index (`Ch
 
 ## Latest verified CI
 
-- Workflow run: [CI #132](https://github.com/reakneel/Bitcoin-Lab/actions/runs/47162937619)
+- Workflow run: [CI #139](https://github.com/reakneel/Bitcoin-Lab/actions/runs/47163482129)
 - Result: all three jobs succeeded.
-- Rust workspace: 32 tests passed, 0 failed; two live-node integration tests are intentionally ignored in the ordinary unit-test job and run explicitly in their Regtest jobs.
+- Rust workspace: 33 tests passed, 0 failed; two live-node integration tests are intentionally ignored in the ordinary unit-test job and run explicitly in their Regtest jobs.
 - Web: production build succeeded; 7 tests passed across 4 test files.
 - Bitcoin Core 32.1 Regtest: two nodes connected over P2P, synchronized blocks, built competing branches, and converged after reorganization at height 103.
 - Live Rust RPC integration: 1 test passed against the running Regtest node, verifying chain info, block/header lookup, peer state, active chain tips, matured coinbase UTXO lookup, mempool inspection, rejection of a transaction with a nonexistent input, positive wallet-funded transaction acceptance, raw transaction broadcast, propagation into the second node's mempool over P2P, and durable chain-index reopen/resync.
 
-Three-node Lightning integration: 1 ignored test passed against three real LND 0.21.8-beta nodes on Bitcoin Core 32.1 Regtest. It opened Alice-Bob and Bob-Carol channels, discovered a two-hop route, and used the Rust LND adapter to settle an invoice at Carol through Bob.
+Three-node Lightning integration: 1 ignored test passed against three real LND 0.21.8-beta nodes on Bitcoin Core 32.1 Regtest. It opened Alice-Bob and Bob-Carol channels, discovered a two-hop route, and used the Rust LND adapter to settle an invoice at Carol through Bob. The adapter supports both ordinary HTTPS trust roots and an explicit custom CA for LND's self-signed certificate.
 - Restart acceptance: node 2 was stopped and restarted with the same data directory; its height and best-block hash survived restart, and it rejoined the P2P mesh with both nodes converged.
 
 ## Remaining implementation backlog
