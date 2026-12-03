@@ -65,3 +65,11 @@ The web dashboard includes a read-only `/api/node-status` endpoint. To enable it
 Do not expose Bitcoin Core RPC directly to the public internet and do not put credentials in `VITE_*` variables. The endpoint only calls `getblockchaininfo`, `getnetworkinfo`, `getmempoolinfo`, and `getpeerinfo`; it has no arbitrary RPC method parameter and cannot submit transactions or control wallets. It requires HTTPS except for localhost development. Place an authenticated HTTPS gateway or private network connector in front of the node, restrict it to read-only methods, and use a dedicated low-privilege credential. After setting the variables, redeploy the Vercel project.
 
 Until those variables are configured, the UI explicitly reports that the node is not configured rather than showing fabricated chain data.
+
+
+## Read-only block and transaction explorer
+
+- `GET /api/block?height=840000` resolves the active-chain block and returns a compact summary plus up to 20 transaction IDs.
+- `GET /api/transaction?txid=<64-hex-txid>` returns transaction size, confirmation metadata, inputs, and outputs.
+
+Both endpoints use the server-only Bitcoin Core RPC credentials. They accept no arbitrary RPC method or parameter list and never broadcast transactions. Block lookup is limited to the active chain. Historical transaction lookup requires Bitcoin Core's transaction index (`-txindex`); unconfirmed mempool transactions can also be queried. These endpoints remain unavailable until the private HTTPS RPC gateway is configured.
