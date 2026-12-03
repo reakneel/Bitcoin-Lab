@@ -125,13 +125,7 @@ bob_channel_active() {
 wait_for "Alice-Bob channel confirmation" alice_channel_active
 wait_for "Bob-Carol channel confirmation" bob_channel_active
 
-alice_graph_synced() { lncli_for alice 10009 getinfo | jq -e '.synced_to_graph == true' >/dev/null 2>&1; }
-bob_graph_synced() { lncli_for bob 10010 getinfo | jq -e '.synced_to_graph == true' >/dev/null 2>&1; }
-carol_graph_synced() { lncli_for carol 10011 getinfo | jq -e '.synced_to_graph == true' >/dev/null 2>&1; }
-wait_for "Alice graph sync" alice_graph_synced
-wait_for "Bob graph sync" bob_graph_synced
-wait_for "Carol graph sync" carol_graph_synced
-
+# The explicit route query below is the authoritative readiness check for gossip.
 route_ready() {
   if ! lncli_for alice 10009 queryroutes --fee_limit=100 "$CAROL_PUB" 1000 \
     >"$LOG_DIR/routes.json" 2>"$LOG_DIR/routes.err"; then
