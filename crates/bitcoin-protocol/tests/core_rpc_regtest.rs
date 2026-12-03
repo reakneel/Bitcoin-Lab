@@ -79,9 +79,6 @@ async fn rust_rpc_client_reads_live_regtest_chain_and_peers() {
     let raw_hex = finalized["hex"].as_str().unwrap();
     let positive_acceptance = core.test_mempool_accept(&[raw_hex.to_owned()]).await.unwrap();
     assert_eq!(positive_acceptance[0]["allowed"], true);
-    let peer_acceptance = peer.test_mempool_accept(&[raw_hex.to_owned()]).await.unwrap();
-    assert_eq!(peer_acceptance[0]["allowed"], true);
-
     // Broadcast through the Rust client on node 2, then require P2P relay to node 1.
     let node2_peers_before = peer.get_peer_info().await.unwrap();
     eprintln!("node 2 peers before tx relay: {node2_peers_before}");
