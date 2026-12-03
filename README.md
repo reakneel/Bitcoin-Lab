@@ -1,27 +1,33 @@
 # Bitcoin Lab
 
-An interactive, browser-first Bitcoin learning and simulation workspace built with React, TypeScript and Vite.
+Bitcoin Lab is evolving from a browser-first teaching MVP into a protocol laboratory. The web app remains the learning interface; protocol-sensitive work lives in a Rust workspace and uses audited Bitcoin ecosystem libraries where appropriate.
 
-## Included labs
-- SHA-256 explorer (Web Crypto)
-- Double-SHA-256 Merkle tree builder
-- Bounded proof-of-work nonce search
-- Deterministic P2P propagation model
-- Synthetic UTXO selection using integer satoshis
-- Mining economics and Lightning topics in the learning roadmap
+## Current protocol workspace
+
+- **secp256k1:** compressed public-key derivation, DER ECDSA signing/verification, and BIP340 Schnorr signing/verification.
+- **Block headers:** exact 80-byte field serialization, deserialization, double-SHA-256 block hash, compact target conversion, proof-of-work comparison, and 2016-block retarget arithmetic with fourfold time clamps and powLimit.
+- **Transactions:** canonical Bitcoin consensus serialization/deserialization and txid/wtxid access through rust-bitcoin.
+- **P2P transport:** Bitcoin message envelope framing (magic, command, payload length, checksum), async TCP transport, version/verack handshake, and outbound peer mesh broadcasting.
+- **Lightning:** authenticated LND REST adapter for node info, route queries, and Router.SendPayment. LND performs real route selection and HTLC forwarding.
 
 ## Development
-Node.js 20+ and npm 10+:
+
+Requirements: Node.js 22+, npm 10+, and stable Rust toolchain.
 
 ```bash
 npm install
 npm run dev
 npm test
 npm run build
+cargo test --workspace --all-targets
 ```
 
-## Safety and scope
-Educational simulations only. The app does not connect to Bitcoin mainnet/testnet, manage private keys, sign or broadcast transactions, mine real blocks, or connect to Lightning nodes. See `docs/` for architecture, learning roadmap, experiment details, and known limitations.
+## Regtest and Lightning integration
 
-## Project status
-Core interactive labs and automated tests are in place. Advanced elliptic-curve signatures, full Bitcoin transaction serialization, realistic mesh P2P, difficulty retargeting, multi-hop Lightning, and full CI verification remain future work.
+The Rust workspace provides protocol primitives and daemon adapters. A real multi-node network requires Bitcoin Core instances; multi-hop Lightning payments require reachable LND nodes, funded channels, and valid invoices. Configure LND REST base URL and macaroon in the host application. Never expose macaroons or wallet secrets to browser code.
+
+## Important scope boundary
+
+This repository is **not yet a complete independent Bitcoin full node**. The current Rust code does not implement full script consensus validation, UTXO database/chainstate, block download and validation pipeline, fork choice/reorganization, compact-block relay, peer discovery/address management, inbound peer lifecycle, or all network-specific difficulty exceptions. The P2P layer currently covers framing, handshake, outbound peer sessions, and broadcast—not every BIP message/state machine. Lightning uses LND's router; it does not implement the BOLT state machine itself.
+
+Do not use this project to custody funds or broadcast mainnet transactions. Protocol integration and test coverage must pass against Bitcoin Core and LND regtest before being considered release-ready.
