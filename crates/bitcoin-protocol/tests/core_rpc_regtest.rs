@@ -27,6 +27,35 @@ async fn rust_rpc_client_reads_live_regtest_chain_and_peers() {
     assert!(peers.as_array().is_some_and(|items| !items.is_empty()));
     assert!(core.get_connection_count().await.unwrap() > 0);
 
+    // A matured Regtest coinbase must be visible through the live UTXO set.
+    let first_block_hash = core.get_block_hash(1).await.unwrap();
+    let first_block = core.get_block(&first_block_hash, 2).await.unwrap();
+    let coinbase_txid = first_block["tx"][0]["txid"].as_str().unwrap();
+    let coinbase_utxo = core.get_tx_out(coinbase_txid, 0, false).await.unwrap();
+    assert!(coinbase_utxo.is_some(), "matured coinbase output should be unspent");
+
+    // A well-formed transaction spending a nonexistent outpoint must be rejected.
+    let invalid_missing_input = concat!(
+        "01000000", // version
+        "01", // one input
+        "0000000000000000000000000000000000000000000000000000000000000000",
+        "ffffffff", // nonexistent output index
+        "00", // empty scriptSig
+        "ffffffff", // sequence
+        "01", // one output
+        "00e1f50500000000", // 1 BTC
+        "01", "51", // OP_TRUE output script
+        "00000000" // locktime
+    );
+    let acceptance = core.test_mempool_accept(&[invalid_missing_input.to_owned()]).await.unwrap();
+    assert_eq!(acceptance[0]["allowed"], false);
+    assert!(acceptance[0]["reject-reason"].as_str().is_some());
+
+    let mempool = core.get_mempool_info().await.unwrap();
+    assert!(mempool["size"].as_u64().is_some());
+    let raw_mempool = core.get_raw_mempool().await.unwrap();
+    assert!(raw_mempool.as_array().is_some());
+
     let tips = core.get_chain_tips().await.unwrap();
     assert!(tips.as_array().is_some_and(|items| {
         items.iter().any(|tip| tip["status"] == "active")
