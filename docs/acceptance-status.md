@@ -2,7 +2,7 @@
 
 Last implementation pass: December 2026
 
-The Rust chain observer now supports an opt-in durable bounded header index (`ChainTracker::open`, `persist`, and `sync_persisted`). The store validates version, hash shape, and parent/height continuity on load, and writes through a synced temporary file followed by rename. It remains an observer cache: Bitcoin Core still owns the authoritative UTXO set and chain selection.
+The Rust chain observer now supports an opt-in durable bounded header index (`ChainTracker::open`, `persist`, and `sync_persisted`). The store validates version, hash shape, and parent/height continuity on load, and writes through a synced temporary file followed by rename. A live Regtest test now persists, reopens, and resynchronizes this index. It remains an observer cache: Bitcoin Core still owns the authoritative UTXO set and chain selection. The RPC integration also constructs a wallet-funded PSBT, signs/finalizes it, checks positive mempool acceptance, and broadcasts the raw transaction through the Rust client.
 
 ## Completed in this pass
 
@@ -17,26 +17,26 @@ The Rust chain observer now supports an opt-in durable bounded header index (`Ch
 
 ## Latest verified CI
 
-- Workflow run: [CI #80](https://github.com/reakneel/Bitcoin-Lab/actions/runs/47157860164)
+- Workflow run: [CI #88](https://github.com/reakneel/Bitcoin-Lab/actions/runs/47159457783)
 - Result: all three jobs succeeded.
-- Rust workspace: 19 tests passed, 0 failed; one live-node integration test is intentionally ignored in the ordinary unit-test job.
+- Rust workspace: 21 tests passed, 0 failed; one live-node integration test is intentionally ignored in the ordinary unit-test job.
 - Web: production build succeeded; 7 tests passed across 4 test files.
 - Bitcoin Core 32.1 Regtest: two nodes connected over P2P, synchronized blocks, built competing branches, and converged after reorganization at height 103.
-- Live Rust RPC integration: 1 test passed against the running Regtest node, verifying chain info, block/header lookup, peer state, active chain tips, matured coinbase UTXO lookup, mempool inspection, and rejection of a well-formed transaction with a nonexistent input.
+- Live Rust RPC integration: 1 test passed against the running Regtest node, verifying chain info, block/header lookup, peer state, active chain tips, matured coinbase UTXO lookup, mempool inspection, rejection of a transaction with a nonexistent input, positive wallet-funded transaction acceptance, raw transaction broadcast, and durable chain-index reopen/resync.
 - Restart acceptance: node 2 was stopped and restarted with the same data directory; its height and best-block hash survived restart, and it rejoined the P2P mesh with both nodes converged.
 
 ## Remaining implementation backlog
 
 ### Independent node / protocol completeness
-- No independent persistent UTXO database, block connect/disconnect, undo data, or chainstate recovery. The new chain tracker is an in-memory observer backed by Bitcoin Core, not a persistent chainstate implementation.
+- No independent persistent UTXO database, block connect/disconnect, undo data, or chainstate recovery. The new chain tracker persists only a bounded header observer cache backed by Bitcoin Core, not a persistent chainstate implementation.
 - No independent complete block validator, subsidy/fee accounting, contextual lock-time validation, chain selection, or reorganization engine. These responsibilities are delegated to Bitcoin Core.
 - The standalone difficulty helper is not a complete network-parameterized difficulty engine; testnet minimum-difficulty rules and all network-specific exceptions are not implemented locally.
 - P2P code is still a transport/handshake/outbound-broadcast layer; it does not implement complete headers synchronization, block download/validation, inbound peer lifecycle, peer discovery/address management, inventory relay, compact blocks, or all BIP message state machines. The real two-node test validates Bitcoin Core's P2P implementation, not a complete independent implementation in this crate.
 - Lightning remains an LND REST/router adapter; native BOLT channel state, HTLC lifecycle, commitment transactions, and on-chain recovery are not implemented in this repository.
 
 ### Acceptance and hardening
-- Add positive transaction relay/spend coverage, peer disconnect/reconnect assertions, and more than two competing branches.
-- Add live Regtest acceptance for the Rust header-index persistence/restart path and crash-recovery behavior.
+- Add positive transaction relay/spend coverage across peers, stronger peer disconnect/reconnect assertions, and more than two competing branches.
+- Add multi-process crash-recovery and corruption-injection acceptance for the Rust header-index store.
 - Add fuzzing and differential tests against Bitcoin Core.
 - Add a three-node LND Regtest environment with funded channels and real multi-hop payment, failure, timeout, and recovery tests.
 - Add secret handling, RPC TLS/allowlist guidance, rate limiting, and production threat modeling before exposing any RPC integration beyond localhost.
