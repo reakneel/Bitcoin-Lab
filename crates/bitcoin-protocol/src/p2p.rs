@@ -47,6 +47,7 @@ pub async fn handshake(stream: &mut TcpStream, magic: [u8;4], version: i32, nonc
                 write_message(stream,&WireMessage{magic,command:"verack".into(),payload:vec![]}).await?;
             }
             "verack" => {
+                if !got_version { return Err(P2pError::Handshake("verack received before version")); }
                 if !m.payload.is_empty(){return Err(P2pError::Handshake("verack payload must be empty"));}
                 if got_verack { return Err(P2pError::Handshake("duplicate verack")); }
                 got_verack=true;
@@ -90,6 +91,21 @@ mod tests {
         assert_eq!(payload[80], 0);
         assert_eq!(i32::from_le_bytes(payload[81..85].try_into().unwrap()), 0);
         assert_eq!(payload[85], 0);
+    }
+
+    #[tokio::test]
+    async fn rejects_verack_before_version() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let magic = [0xfa, 0xbf, 0xb5, 0xda];
+        let server = task::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let _ = read_message(&mut stream, magic).await.unwrap();
+            write_message(&mut stream, &WireMessage { magic, command: "verack".into(), payload: vec![] }).await.unwrap();
+        });
+        let mut client = TcpStream::connect(addr).await.unwrap();
+        assert!(matches!(handshake(&mut client, magic, 70016, 1).await, Err(P2pError::Handshake("verack received before version"))));
+        server.await.unwrap();
     }
 
     #[tokio::test]
