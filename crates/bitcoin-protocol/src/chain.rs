@@ -95,7 +95,23 @@ impl ChainTracker {
         }
 
         if self.recent.is_empty() {
-            self.recent.push(tip);
+            let mut cursor = tip;
+            let mut history_reversed = vec![cursor.clone()];
+            while history_reversed.len() < self.max_history && cursor.height > 0 {
+                if history_reversed.len() >= self.max_scan {
+                    return Err(ChainError::ScanLimit);
+                }
+                let previous = cursor.previous_block_hash.as_deref()
+                    .ok_or(ChainError::InvalidResponse("non-genesis block has no parent"))?;
+                let parent = Self::fetch_block_ref(core, previous).await?;
+                if parent.height + 1 != cursor.height {
+                    return Err(ChainError::InvalidResponse("non-contiguous bootstrap history"));
+                }
+                cursor = parent;
+                history_reversed.push(cursor.clone());
+            }
+            history_reversed.reverse();
+            self.recent = history_reversed;
             return Ok(None);
         }
         if self.recent.last().is_some_and(|known| known.hash == tip.hash) {
@@ -118,7 +134,11 @@ impl ChainTracker {
             }
             let previous = cursor.previous_block_hash.as_deref()
                 .ok_or(ChainError::InvalidResponse("non-genesis block has no parent"))?;
-            cursor = Self::fetch_block_ref(core, previous).await?;
+            let parent = Self::fetch_block_ref(core, previous).await?;
+            if parent.height + 1 != cursor.height {
+                return Err(ChainError::InvalidResponse("non-contiguous active-chain ancestry"));
+            }
+            cursor = parent;
             scanned += 1;
         };
 
