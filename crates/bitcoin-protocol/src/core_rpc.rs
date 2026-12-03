@@ -27,7 +27,7 @@ pub enum CoreRpcError {
 #[derive(Debug, Deserialize)]
 struct RpcErrorObject { code: i64, message: String }
 #[derive(Debug, Deserialize)]
-struct RpcEnvelope { result: Option<Value>, error: Option<RpcErrorObject> }
+struct RpcEnvelope { #[serde(default)] result: Value, error: Option<RpcErrorObject> }
 
 #[derive(Clone)]
 pub struct CoreRpcClient {
@@ -60,7 +60,7 @@ impl CoreRpcClient {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let response = self.http.post(&self.endpoint)
             .basic_auth(&self.username, Some(&self.password))
-            .json(&json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))
+            .json(&json!({"jsonrpc":"1.0","id":id,"method":method,"params":params}))
             .send().await?;
         let status = response.status();
         let bytes = response.bytes().await?;
@@ -69,7 +69,7 @@ impl CoreRpcClient {
             return Err(CoreRpcError::Rpc { code: error.code, message: error.message });
         }
         if !status.is_success() { return Err(CoreRpcError::HttpStatus(status)); }
-        envelope.result.ok_or(CoreRpcError::MissingResult)
+        Ok(envelope.result)
     }
 
     pub async fn get_blockchain_info(&self) -> Result<Value, CoreRpcError> {
@@ -126,6 +126,7 @@ mod tests {
             let request = String::from_utf8_lossy(&request[..count]);
             assert!(request.to_ascii_lowercase().contains("authorization: basic"));
             assert!(request.contains("getblockchaininfo"));
+            assert!(request.contains("\\\"jsonrpc\\\":\\\"1.0\\\""));
             let body = r#"{"result":{"chain":"regtest","blocks":0},"error":null,"id":1}"#;
             let response = format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}", body.len(), body);
             socket.write_all(response.as_bytes()).await.unwrap();
