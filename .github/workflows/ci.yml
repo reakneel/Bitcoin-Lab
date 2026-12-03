@@ -53,20 +53,28 @@ jobs:
           DATADIR2="$RUNNER_TEMP/bitcoin-regtest-2"
           RPC_USER=bitcoinlab
           RPC_PASSWORD=ci-only-regtest-password
+          DEBUG_LOG1="$RUNNER_TEMP/bitcoin-regtest-1.log"
+          DEBUG_LOG2="$RUNNER_TEMP/bitcoin-regtest-2.log"
           mkdir -p "$DATADIR1" "$DATADIR2"
-          bitcoind -regtest -daemonwait -server -datadir="$DATADIR1" \
-            -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" \
-            -rpcbind=127.0.0.1 -rpcallowip=127.0.0.1 -port=18444 \
-            -fallbackfee=0.0002
-          bitcoind -regtest -daemonwait -server -datadir="$DATADIR2" \
-            -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" \
-            -rpcbind=127.0.0.1 -rpcallowip=127.0.0.1 -port=18445 -rpcport=18446 \
-            -fallbackfee=0.0002
           cleanup() {
             bitcoin-cli -regtest -datadir="$DATADIR1" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" stop >/dev/null 2>&1 || true
             bitcoin-cli -regtest -datadir="$DATADIR2" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" -rpcport=18446 stop >/dev/null 2>&1 || true
           }
           trap cleanup EXIT
+          if ! bitcoind -regtest -daemonwait -server -datadir="$DATADIR1" \
+            -debuglogfile="$DEBUG_LOG1" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" \
+            -rpcbind=127.0.0.1 -rpcallowip=127.0.0.1 -port=18444 \
+            -fallbackfee=0.0002; then
+            cat "$DEBUG_LOG1" || true
+            exit 1
+          fi
+          if ! bitcoind -regtest -daemonwait -server -datadir="$DATADIR2" \
+            -debuglogfile="$DEBUG_LOG2" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" \
+            -rpcbind=127.0.0.1 -rpcallowip=127.0.0.1 -port=18445 -rpcport=18446 \
+            -fallbackfee=0.0002; then
+            cat "$DEBUG_LOG2" || true
+            exit 1
+          fi
           for attempt in $(seq 1 60); do
             if bitcoin-cli -regtest -datadir="$DATADIR1" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" getblockchaininfo >/dev/null 2>&1 && \
                bitcoin-cli -regtest -datadir="$DATADIR2" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" -rpcport=18446 getblockchaininfo >/dev/null 2>&1; then
