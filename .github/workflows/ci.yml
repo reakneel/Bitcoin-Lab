@@ -126,6 +126,7 @@ jobs:
           test "$NODE1_HASH" = "$NODE2_HASH"
           echo "Restart persistence passed: node 2 recovered height $AFTER_RESTART_HEIGHT and rejoined the mesh."
           export BITCOIN_RPC_URL="http://127.0.0.1:18443"
+          export BITCOIN_RPC_URL_2="http://127.0.0.1:29443"
           export BITCOIN_RPC_USER="$RPC_USER"
           export BITCOIN_RPC_PASSWORD="$RPC_PASSWORD"
           cargo test -p bitcoin-protocol --test core_rpc_regtest -- --ignored
