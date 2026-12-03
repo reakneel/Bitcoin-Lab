@@ -306,6 +306,10 @@ mod tests {
         tracker.persist(&path).unwrap();
         let reopened = ChainTracker::open(&path, 8, 64).unwrap();
         assert_eq!(reopened.history(), tracker.history());
+        tracker.recent.push(block(2, &"2".repeat(64), Some(&block1)));
+        tracker.persist(&path).unwrap();
+        let replaced = ChainTracker::open(&path, 8, 64).unwrap();
+        assert_eq!(replaced.history(), tracker.history());
         fs::write(&path, br#"{"version":99,"history":[]}"#).unwrap();
         assert!(matches!(ChainTracker::open(&path, 8, 64), Err(ChainError::CorruptStore)));
         let _ = fs::remove_dir_all(dir);
