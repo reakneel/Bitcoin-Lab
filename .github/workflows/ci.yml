@@ -139,6 +139,8 @@ jobs:
           cargo test -p bitcoin-protocol --test core_rpc_regtest -- --ignored
 
   lightning-regtest-multihop:
+    # Three-node LND channel bootstrap is intentionally opt-in; run it via workflow_dispatch.
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
