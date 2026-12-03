@@ -82,6 +82,25 @@ mod tests {
     }
 
     #[test]
+    fn payment_request_serializes_fee_limit_as_int64_string() {
+        let request = SendPaymentRequest {
+            payment_request: "lnbc-test",
+            timeout_seconds: 60,
+            fee_limit_sat: "10".to_owned(),
+        };
+        let json = serde_json::to_value(request).unwrap();
+        assert_eq!(json["fee_limit_sat"], "10");
+        assert_eq!(json["timeout_seconds"], 60);
+    }
+
+    #[tokio::test]
+    async fn payment_requires_nonzero_timeout_and_fee_limit() {
+        let client = LndClient::new("http://127.0.0.1:8080", "00").unwrap();
+        assert!(matches!(client.send_payment("invoice", 0, 10).await, Err(LightningError::InvalidPaymentLimits)));
+        assert!(matches!(client.send_payment("invoice", 60, 0).await, Err(LightningError::InvalidPaymentLimits)));
+    }
+
+    #[test]
     fn accepts_http_lnd_endpoint_and_hex_macaroon() {
         let client = LndClient::new("http://127.0.0.1:8080/", "00a1ff").unwrap();
         assert_eq!(client.base_url, "http://127.0.0.1:8080");
