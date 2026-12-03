@@ -86,7 +86,7 @@ jobs:
           NODE1_CLI_ARGS="-datadir=$DATADIR1 -rpcuser=$RPC_USER -rpcpassword=$RPC_PASSWORD" \
           NODE2_CLI_ARGS="-datadir=$DATADIR2 -rpcuser=$RPC_USER -rpcpassword=$RPC_PASSWORD -rpcport=29443" \
             sh scripts/regtest-mesh-smoke.sh
-          BITCOIN_RPC_URL="http://127.0.0.1:18443" \\
-          BITCOIN_RPC_USER="$RPC_USER" \\
-          BITCOIN_RPC_PASSWORD="$RPC_PASSWORD" \\
-            cargo test -p bitcoin-protocol --test core_rpc_regtest -- --ignored
+          export BITCOIN_RPC_URL="http://127.0.0.1:18443"
+          export BITCOIN_RPC_USER="$RPC_USER"
+          export BITCOIN_RPC_PASSWORD="$RPC_PASSWORD"
+          cargo test -p bitcoin-protocol --test core_rpc_regtest -- --ignored
