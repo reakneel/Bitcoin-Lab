@@ -20,7 +20,7 @@ pub enum CoreRpcError {
     HttpStatus(StatusCode),
     #[error("Bitcoin Core RPC error {code}: {message}")]
     Rpc { code: i64, message: String },
-    #[error("Bitcoin Core RPC response omitted a string result")]
+    #[error("Bitcoin Core RPC response omitted or invalidated a scalar result")]
     MissingResult,
     #[error("Bitcoin Core RPC response id did not match request")]
     ResponseIdMismatch,
@@ -192,6 +192,24 @@ mod tests {
         let client = CoreRpcClient::new(format!("http://{address}"), "bitcoinrpc", "test-password").unwrap();
         let result = client.get_blockchain_info().await.unwrap();
         assert_eq!(result["chain"], "regtest");
+        server.await.unwrap();
+    }
+
+
+    #[tokio::test]
+    async fn null_is_a_valid_success_result_for_submitblock() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = task::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let _request = read_http_request(&mut socket).await;
+            let body = r#"{"result":null,"error":null,"id":1}"#;
+            let response = format!("HTTP/1.1 200 OK\\r\\ncontent-type: application/json\\r\\ncontent-length: {}\\r\\nconnection: close\\r\\n\\r\\n{}", body.len(), body);
+            socket.write_all(response.as_bytes()).await.unwrap();
+        });
+        let client = CoreRpcClient::new(format!("http://{address}"), "u", "p").unwrap();
+        let result = client.submit_block("00").await.unwrap();
+        assert!(result.is_null());
         server.await.unwrap();
     }
 
