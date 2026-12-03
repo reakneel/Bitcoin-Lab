@@ -25,6 +25,9 @@ wait_for() {
   done
   return 1
 }
+node2_has_peer() {
+  cli2 getpeerinfo 2>/dev/null | grep -q "127.0.0.1"
+}
 node2_height_at_least_101() {
   height=$(cli2 getblockcount 2>/dev/null || echo 0)
   [ "$height" -ge 101 ]
@@ -44,7 +47,7 @@ cli2 getblockchaininfo >/dev/null
 
 # Establish an actual outbound P2P connection from node 2 to node 1.
 cli2 addnode "127.0.0.1:$NODE1_PORT" onetry
-wait_for sh -c 'peer_info=$("$BITCOIN_CLI" $NODE2_CLI_ARGS -regtest getpeerinfo 2>/dev/null) && [ -n "$peer_info" ] && printf "%s" "$peer_info" | grep -q "127.0.0.1"'
+wait_for node2_has_peer
 
 # Mine on node 1 and verify that node 2 receives the complete active chain.
 if ! cli1 listwallets | grep -q "\"$REGTEST_WALLET\""; then
