@@ -1,0 +1,2 @@
+import{describe,expect,it}from'vitest';import{simulatePropagation}from'../experiments/network';
+describe('P2P model',()=>{it('orders arrivals by latency',()=>expect(simulatePropagation([{id:0,latencyMs:0,online:true},{id:1,latencyMs:80,online:true},{id:2,latencyMs:20,online:true}]).map(x=>x.peerId)).toEqual([2,1]))});
