@@ -24,6 +24,22 @@ pub struct NodeInfo { pub alias:Option<String>,pub identity_pubkey:String,pub bl
 
 impl LndClient {
     pub fn new(base_url:impl Into<String>,macaroon_hex:&str)->Result<Self,LightningError>{
+        let http=Client::builder().timeout(Duration::from_secs(30)).build()?;
+        Self::with_http(base_url, macaroon_hex, http)
+    }
+
+    /// Construct a client that trusts the supplied PEM certificate, as used by
+    /// default self-signed LND REST endpoints.
+    pub fn new_with_ca(base_url:impl Into<String>,macaroon_hex:&str,ca_pem:&[u8])->Result<Self,LightningError>{
+        let certificate=reqwest::Certificate::from_pem(ca_pem)?;
+        let http=Client::builder()
+            .add_root_certificate(certificate)
+            .timeout(Duration::from_secs(30))
+            .build()?;
+        Self::with_http(base_url, macaroon_hex, http)
+    }
+
+    fn with_http(base_url:impl Into<String>,macaroon_hex:&str,http:Client)->Result<Self,LightningError>{
         if macaroon_hex.is_empty() || macaroon_hex.len() % 2 != 0
             || !macaroon_hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
             return Err(LightningError::InvalidMacaroon);
@@ -36,7 +52,6 @@ impl LndClient {
             return Err(LightningError::InvalidBaseUrl);
         }
         let macaroon=HeaderValue::from_str(macaroon_hex).map_err(|_|LightningError::InvalidMacaroon)?;
-        let http=Client::builder().timeout(Duration::from_secs(30)).build()?;
         Ok(Self{base_url:base_url.trim_end_matches('/').to_owned(),macaroon,http})
     }
     fn auth(&self,r:reqwest::RequestBuilder)->reqwest::RequestBuilder{r.header("Grpc-Metadata-macaroon",self.macaroon.clone())}
@@ -77,6 +92,14 @@ mod tests {
     fn rejects_non_hex_or_odd_length_macaroons() {
         assert!(matches!(LndClient::new("http://127.0.0.1:8080", "xyz"), Err(LightningError::InvalidMacaroon)));
         assert!(matches!(LndClient::new("http://127.0.0.1:8080", "abc"), Err(LightningError::InvalidMacaroon)));
+    }
+
+    #[test]
+    fn rejects_invalid_custom_ca_pem() {
+        assert!(matches!(
+            LndClient::new_with_ca("https://localhost:8080", "00", b"not a PEM certificate"),
+            Err(LightningError::Http(_))
+        ));
     }
 
     #[test]
