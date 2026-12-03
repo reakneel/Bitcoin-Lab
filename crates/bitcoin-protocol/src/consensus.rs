@@ -70,7 +70,8 @@ pub fn retarget(previous_bits: u32, actual_timespan: u64, target_timespan: u64, 
     let previous = compact_to_target(previous_bits)?;
     let elapsed = actual_timespan.clamp((target_timespan / 4).max(1), target_timespan.saturating_mul(4).max(1));
     let next = (previous * BigUint::from(elapsed)) / BigUint::from(target_timespan);
-    target_to_compact(if next > *pow_limit { pow_limit.clone() } else { next })
+    let capped = if next > *pow_limit { pow_limit.clone() } else { next };
+    target_to_compact(&capped)
 }
 
 #[cfg(test)]
