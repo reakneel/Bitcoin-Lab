@@ -113,8 +113,8 @@ ALICE_PUB=$(echo "$ALICE_INFO" | jq -r .identity_pubkey)
 BOB_PUB=$(echo "$BOB_INFO" | jq -r .identity_pubkey)
 CAROL_PUB=$(echo "$CAROL_INFO" | jq -r .identity_pubkey)
 
-lncli_for alice 10009 connect "$BOB_PUB@127.0.0.1:9736" >/dev/null
-lncli_for bob 10010 connect "$CAROL_PUB@127.0.0.1:9737" >/dev/null
+lncli_for alice 10009 connect "$BOB_PUB@127.0.0.1:9736" --timeout=30s >/dev/null
+lncli_for bob 10010 connect "$CAROL_PUB@127.0.0.1:9737" --timeout=30s >/dev/null
 
 lncli_for alice 10009 openchannel --node_key="$BOB_PUB" --local_amt=1000000 --push_amt=250000 --sat_per_vbyte=1 >"$LOG_DIR/open-alice-bob.json"
 lncli_for bob 10010 openchannel --node_key="$CAROL_PUB" --local_amt=1000000 --push_amt=250000 --sat_per_vbyte=1 >"$LOG_DIR/open-bob-carol.json"
