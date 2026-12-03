@@ -13,7 +13,7 @@ async fn rust_lnd_adapter_queries_and_pays_over_a_real_two_hop_route() {
     assert!(info.synced_to_chain.unwrap_or(false));
     assert!(!info.identity_pubkey.is_empty());
 
-    let routes = client.query_routes(&destination, 1_000).await.unwrap();
+    let routes = client.query_routes(&destination, 1_000, 100).await.unwrap();
     assert!(routes["routes"].as_array().is_some_and(|items| {
         items.iter().any(|route| route["hops"].as_array().is_some_and(|hops| hops.len() >= 2))
     }), "LND did not expose a two-hop route to the destination");
