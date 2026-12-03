@@ -44,9 +44,13 @@ impl LndClient {
         let r=self.auth(self.http.get(format!("{}/v1/getinfo",self.base_url))).send().await?;
         if !r.status().is_success(){return Err(LightningError::Status(r.status()));} Ok(r.json().await?)
     }
-    pub async fn query_routes(&self,destination:&str,amount_sat:u64)->Result<Value,LightningError>{
+    pub async fn query_routes(&self,destination:&str,amount_sat:u64,fee_limit_sat:u64)->Result<Value,LightningError>{
+        if amount_sat == 0 || fee_limit_sat == 0 || fee_limit_sat > i64::MAX as u64 {
+            return Err(LightningError::InvalidPaymentLimits);
+        }
         let url=format!("{}/v1/graph/routes/{}/{}",self.base_url,destination,amount_sat);
-        let r=self.auth(self.http.get(url)).send().await?;
+        let request=self.http.get(url).query(&[("fee_limit.fixed", fee_limit_sat.to_string())]);
+        let r=self.auth(request).send().await?;
         if !r.status().is_success(){return Err(LightningError::Status(r.status()));} Ok(r.json().await?)
     }
     pub async fn send_payment(&self,invoice:&str,timeout_seconds:u32,fee_limit_sat:u64)->Result<Value,LightningError>{
