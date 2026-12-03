@@ -1,0 +1,2 @@
+import{describe,expect,it}from'vitest';import{buildMerkleTree,createMerkleProof,verifyMerkleProof}from'../experiments/merkle';
+describe('Merkle tree',()=>{it('builds and verifies odd-leaf proof',async()=>{const tx=['one','two','three'];const tree=await buildMerkleTree(tx);const proof=await createMerkleProof(tx,2);expect(tree[1]).toHaveLength(2);expect(await verifyMerkleProof('three',proof,tree.at(-1)![0])).toBe(true);expect(await verifyMerkleProof('wrong',proof,tree.at(-1)![0])).toBe(false)})});
