@@ -4,7 +4,7 @@ use tokio::{io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt}, net::TcpSt
 use crate::wire::{WireError, WireMessage};
 
 #[derive(Debug)]
-pub enum P2pError { Io(io::Error), Wire(WireError), Handshake(&'static str) }
+pub enum P2pError { Io(io::Error), Wire(WireError), Handshake(&'static str), UnsupportedProtocolVersion(i32), SelfConnection }
 impl From<io::Error> for P2pError { fn from(v: io::Error) -> Self { Self::Io(v) } }
 impl From<WireError> for P2pError { fn from(v: WireError) -> Self { Self::Wire(v) } }
 
@@ -38,11 +38,19 @@ pub async fn handshake(stream: &mut TcpStream, magic: [u8;4], version: i32, nonc
         match m.command.as_str() {
             "version" => {
                 if got_version { return Err(P2pError::Handshake("duplicate version")); }
-                if m.payload.len()<46 { return Err(P2pError::Handshake("short version payload")); }
+                if m.payload.len()<85 { return Err(P2pError::Handshake("short version payload")); }
+                let remote_version = i32::from_le_bytes(m.payload[0..4].try_into().unwrap());
+                if remote_version < 70001 { return Err(P2pError::UnsupportedProtocolVersion(remote_version)); }
+                let remote_nonce = u64::from_le_bytes(m.payload[72..80].try_into().unwrap());
+                if remote_nonce == nonce { return Err(P2pError::SelfConnection); }
                 got_version=true;
                 write_message(stream,&WireMessage{magic,command:"verack".into(),payload:vec![]}).await?;
             }
-            "verack" => { if !m.payload.is_empty(){return Err(P2pError::Handshake("verack payload must be empty"));} got_verack=true; }
+            "verack" => {
+                if !m.payload.is_empty(){return Err(P2pError::Handshake("verack payload must be empty"));}
+                if got_verack { return Err(P2pError::Handshake("duplicate verack")); }
+                got_verack=true;
+            }
             _ => {}
         }
     }
@@ -73,6 +81,17 @@ impl PeerMesh {
 #[cfg(test)]
 mod tests {
     use super::*; use tokio::{net::TcpListener,task};
+    #[test]
+    fn version_payload_has_consensus_wire_layout() {
+        let payload = version_payload(70016, 0x0102030405060708);
+        assert_eq!(payload.len(), 86);
+        assert_eq!(i32::from_le_bytes(payload[0..4].try_into().unwrap()), 70016);
+        assert_eq!(u64::from_le_bytes(payload[72..80].try_into().unwrap()), 0x0102030405060708);
+        assert_eq!(payload[80], 0);
+        assert_eq!(i32::from_le_bytes(payload[81..85].try_into().unwrap()), 0);
+        assert_eq!(payload[85], 0);
+    }
+
     #[tokio::test]
     async fn local_tcp_peers_complete_version_verack() {
         let listener=TcpListener::bind("127.0.0.1:0").await.unwrap(); let addr=listener.local_addr().unwrap();
