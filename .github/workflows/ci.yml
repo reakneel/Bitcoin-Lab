@@ -118,12 +118,14 @@ jobs:
           for attempt in $(seq 1 60); do
             NODE1_HASH=$(bitcoin-cli -regtest -datadir="$DATADIR1" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" getbestblockhash)
             NODE2_HASH=$(bitcoin-cli -regtest -datadir="$DATADIR2" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" -rpcport=29443 getbestblockhash)
-            if [ "$NODE1_HASH" = "$NODE2_HASH" ]; then
+            NODE2_PEERS=$(bitcoin-cli -regtest -datadir="$DATADIR2" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" -rpcport=29443 getpeerinfo)
+            if [ "$NODE1_HASH" = "$NODE2_HASH" ] && echo "$NODE2_PEERS" | grep -q "127.0.0.1:18444"; then
               break
             fi
             sleep 1
           done
           test "$NODE1_HASH" = "$NODE2_HASH"
+          echo "$NODE2_PEERS" | grep -q "127.0.0.1:18444"
           echo "Restart persistence passed: node 2 recovered height $AFTER_RESTART_HEIGHT and rejoined the mesh."
           export BITCOIN_RPC_URL="http://127.0.0.1:18443"
           export BITCOIN_RPC_URL_2="http://127.0.0.1:29443"
