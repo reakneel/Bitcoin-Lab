@@ -104,15 +104,11 @@ ALICE_PUB=$(echo "$ALICE_INFO" | jq -r .identity_pubkey)
 BOB_PUB=$(echo "$BOB_INFO" | jq -r .identity_pubkey)
 CAROL_PUB=$(echo "$CAROL_INFO" | jq -r .identity_pubkey)
 
-lncli_for alice 10009 connect --perm "$BOB_PUB@127.0.0.1:9736" >/dev/null
-lncli_for bob 10010 connect --perm "$CAROL_PUB@127.0.0.1:9737" >/dev/null
-alice_peer_connected() { lncli_for alice 10009 listpeers | jq -e --arg peer "$BOB_PUB" '.peers | any(.[]; .pub_key == $peer)' >/dev/null 2>&1; }
-bob_peer_connected() { lncli_for bob 10010 listpeers | jq -e --arg peer "$CAROL_PUB" '.peers | any(.[]; .pub_key == $peer)' >/dev/null 2>&1; }
-wait_for "Alice-Bob peer connection" alice_peer_connected
-wait_for "Bob-Carol peer connection" bob_peer_connected
+lncli_for alice 10009 connect "$BOB_PUB@127.0.0.1:9736" >/dev/null
+lncli_for bob 10010 connect "$CAROL_PUB@127.0.0.1:9737" >/dev/null
 
-lncli_for alice 10009 openchannel --node_key="$BOB_PUB" --local_amt=1000000 --push_amt=250000 --sat_per_vbyte=1 --private=false >"$LOG_DIR/open-alice-bob.json"
-lncli_for bob 10010 openchannel --node_key="$CAROL_PUB" --local_amt=1000000 --push_amt=250000 --sat_per_vbyte=1 --private=false >"$LOG_DIR/open-bob-carol.json"
+lncli_for alice 10009 openchannel --node_key="$BOB_PUB" --local_amt=1000000 --push_amt=250000 --sat_per_vbyte=1 >"$LOG_DIR/open-alice-bob.json"
+lncli_for bob 10010 openchannel --node_key="$CAROL_PUB" --local_amt=1000000 --push_amt=250000 --sat_per_vbyte=1 >"$LOG_DIR/open-bob-carol.json"
 
 "$BITCOIN_CLI" -regtest -datadir="$BITCOIN_DIR" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" generatetoaddress 6 "$ALICE_ADDR" >/dev/null
 
