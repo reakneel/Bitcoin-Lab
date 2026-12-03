@@ -3,11 +3,13 @@
 //! The node remains authoritative for block validity and chain selection.
 //! This module observes its active tip and emits connected/disconnected block
 //! paths; it is not an independent chain-selection implementation.
+use std::{fs, io, path::Path};
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::core_rpc::{CoreRpcClient, CoreRpcError};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BlockRef {
     pub height: u64,
     pub hash: String,
@@ -38,6 +40,28 @@ pub enum ChainError {
     InvalidConfiguration,
     #[error("connected branch does not extend its declared fork point")]
     InvalidBranch,
+    #[error("chain index storage I/O error: {0}")]
+    StorageIo(#[from] io::Error),
+    #[error("chain index storage encoding error: {0}")]
+    StorageEncoding(#[from] serde_json::Error),
+    #[error("unsupported or corrupt chain index file")]
+    CorruptStore,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ChainStore { version: u32, history: Vec<BlockRef> }
+
+fn valid_history(history: &[BlockRef]) -> bool {
+    if history.is_empty() { return true; }
+    if history.iter().any(|b| b.hash.len() != 64) { return false; }
+    for pair in history.windows(2) {
+        if pair[1].height != pair[0].height + 1
+            || pair[1].previous_block_hash.as_deref() != Some(pair[0].hash.as_str()) { return false; }
+    }
+    history.first().is_some_and(|first| {
+        if first.height == 0 { first.previous_block_hash.is_none() }
+        else { first.previous_block_hash.as_ref().is_some_and(|h| h.len() == 64) }
+    })
 }
 
 pub struct ChainTracker {
@@ -52,6 +76,45 @@ impl ChainTracker {
             return Err(ChainError::InvalidConfiguration);
         }
         Ok(Self { recent: Vec::new(), max_history, max_scan })
+    }
+
+    /// Open a persisted bounded header index. Corrupt or non-contiguous stores are rejected.
+    pub fn open(path: impl AsRef<Path>, max_history: usize, max_scan: usize) -> Result<Self, ChainError> {
+        let mut tracker = Self::new(max_history, max_scan)?;
+        let path = path.as_ref();
+        if path.exists() {
+            let store: ChainStore = serde_json::from_slice(&fs::read(path)?)?;
+            if store.version != 1 || store.history.len() > max_history || !valid_history(&store.history) {
+                return Err(ChainError::CorruptStore);
+            }
+            tracker.recent = store.history;
+        }
+        Ok(tracker)
+    }
+
+    /// Persist the bounded header window with a temp-file + rename sequence.
+    pub fn persist(&self, path: impl AsRef<Path>) -> Result<(), ChainError> {
+        use std::io::Write;
+        let path = path.as_ref();
+        let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        fs::create_dir_all(parent)?;
+        let bytes = serde_json::to_vec(&ChainStore { version: 1, history: self.recent.clone() })?;
+        let temp = path.with_extension(format!("tmp-{}", std::process::id()));
+        {
+            let mut file = fs::File::create(&temp)?;
+            file.write_all(&bytes)?;
+            file.sync_all()?;
+        }
+        fs::rename(&temp, path)?;
+        if let Ok(directory) = fs::File::open(parent) { let _ = directory.sync_all(); }
+        Ok(())
+    }
+
+    /// Reconcile with Bitcoin Core and persist even on initial bootstrap.
+    pub async fn sync_persisted(&mut self, core: &CoreRpcClient, path: impl AsRef<Path>) -> Result<Option<ChainUpdate>, ChainError> {
+        let update = self.sync(core).await?;
+        self.persist(path)?;
+        Ok(update)
     }
 
     pub fn tip(&self) -> Option<&BlockRef> {
