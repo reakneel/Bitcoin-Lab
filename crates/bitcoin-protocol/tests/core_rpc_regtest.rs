@@ -79,22 +79,22 @@ async fn rust_rpc_client_reads_live_regtest_chain_and_peers() {
     let raw_hex = finalized["hex"].as_str().unwrap();
     let positive_acceptance = core.test_mempool_accept(&[raw_hex.to_owned()]).await.unwrap();
     assert_eq!(positive_acceptance[0]["allowed"], true);
-    let broadcast_txid = core.send_raw_transaction(raw_hex).await.unwrap();
-    assert!(broadcast_txid.as_str().is_some());
-    let mempool_after_broadcast = core.get_raw_mempool().await.unwrap();
-    assert!(mempool_after_broadcast.as_array().unwrap().iter().any(|id| id == &broadcast_txid));
+    let peer_acceptance = peer.test_mempool_accept(&[raw_hex.to_owned()]).await.unwrap();
+    assert_eq!(peer_acceptance[0]["allowed"], true);
 
-    // The connected second Core node must receive the transaction through P2P relay.
+    // Broadcast through the Rust client on node 2, then require P2P relay to node 1.
+    let broadcast_txid = peer.send_raw_transaction(raw_hex).await.unwrap();
+    assert!(broadcast_txid.as_str().is_some());
     let mut relayed = false;
     for _ in 0..50 {
-        let peer_mempool = peer.get_raw_mempool().await.unwrap();
-        if peer_mempool.as_array().unwrap().iter().any(|id| id == &broadcast_txid) {
+        let node1_mempool = core.get_raw_mempool().await.unwrap();
+        if node1_mempool.as_array().unwrap().iter().any(|id| id == &broadcast_txid) {
             relayed = true;
             break;
         }
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
-    assert!(relayed, "transaction was not relayed to the connected peer");
+    assert!(relayed, "transaction was not relayed from node 2 to node 1");
 
     let tips = core.get_chain_tips().await.unwrap();
     assert!(tips.as_array().is_some_and(|items| {
