@@ -52,7 +52,7 @@ start_lnd() {
     --bitcoind.zmqpubrawtx=tcp://127.0.0.1:28333 \
     --noseedbackup --nobootstrap --bitcoin.defaultchanconfs=1 \
     --listen=127.0.0.1:"$p2p" --rpclisten=127.0.0.1:"$rpc" \
-    --restlisten=127.0.0.1:"$rest" --debuglevel=info \
+    --restlisten=127.0.0.1:"$rest" --no-rest-tls --debuglevel=info \
     >"$LOG_DIR/$name.log" 2>&1 &
 }
 
@@ -125,11 +125,15 @@ wait_for "two-hop gossip route" route_ready
 
 INVOICE_JSON=$(lncli_for carol 10011 addinvoice --amt=1000)
 PAYMENT_REQUEST=$(echo "$INVOICE_JSON" | jq -r .payment_request)
+MACAROON_PATH="$LND_ROOT/alice/data/chain/bitcoin/regtest/admin.macaroon"
+export LND_REST_URL="http://127.0.0.1:8080"
+export LND_MACAROON_HEX=$(od -An -vtx1 "$MACAROON_PATH" | tr -d ' \n')
+export LND_DEST_PUBKEY="$CAROL_PUB"
+export LND_PAYMENT_REQUEST="$PAYMENT_REQUEST"
 
-PAYMENT=$(lncli_for alice 10009 payinvoice --force --pay_req="$PAYMENT_REQUEST")
-echo "$PAYMENT" | jq -e '.payment_error == "" and (.payment_route.hops | length) >= 2' >/dev/null
+cargo test -p bitcoin-protocol --test lnd_regtest -- --ignored --nocapture
 
-echo "LND three-node Regtest passed: Alice paid Carol through Bob with a two-hop route."
+echo "LND three-node Regtest passed: Rust LND adapter paid Carol through Bob with a two-hop route."
 echo "Alice: $ALICE_PUB"
 echo "Bob: $BOB_PUB"
 echo "Carol: $CAROL_PUB"
