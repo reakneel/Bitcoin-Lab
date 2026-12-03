@@ -15,11 +15,12 @@ Last implementation pass: December 2026
 
 ## Latest verified CI
 
-- Workflow run: [CI #72](https://github.com/reakneel/Bitcoin-Lab/actions/runs/47155835098)
+- Workflow run: [CI #76](https://github.com/reakneel/Bitcoin-Lab/actions/runs/47156172010)
 - Result: all three jobs succeeded.
-- Rust workspace: 19 tests passed, 0 failed.
+- Rust workspace: 19 tests passed, 0 failed; one live-node integration test is intentionally ignored in the ordinary unit-test job.
 - Web: production build succeeded; 7 tests passed across 4 test files.
 - Bitcoin Core 32.1 Regtest: two nodes connected over P2P, synchronized blocks, built competing branches, and converged after reorganization at height 103.
+- Live Rust RPC integration: 1 test passed against the running Regtest node, verifying chain info, block/header lookup, peer state, and active chain tips.
 
 ## Remaining implementation backlog
 
