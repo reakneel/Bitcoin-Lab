@@ -160,7 +160,7 @@ mod tests {
             let count = socket.read(&mut chunk).await.unwrap();
             if count == 0 { break; }
             bytes.extend_from_slice(&chunk[..count]);
-            if let Some(header_end) = bytes.windows(4).position(|window| window == [13, 10, 13, 10]) {
+            if let Some(header_end) = bytes.windows(4).position(|window| window[0] == 13 && window[1] == 10 && window[2] == 13 && window[3] == 10) {
                 let headers = String::from_utf8_lossy(&bytes[..header_end]);
                 let content_length = headers.lines().find_map(|line| {
                     let (name, value) = line.split_once(":")?;
