@@ -1,0 +1,2 @@
+import {describe,expect,it} from 'vitest';import{leadingZeroBits,sha256Hex,hexToBytes}from'../lib/crypto';
+describe('crypto helpers',()=>{it('matches SHA-256 known vector',async()=>expect(await sha256Hex('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'));it('counts leading zero bits',()=>{expect(leadingZeroBits('000f')).toBe(12);expect(leadingZeroBits('8000')).toBe(0)});it('rejects malformed hex',()=>expect(()=>hexToBytes('abc')).toThrow())});
