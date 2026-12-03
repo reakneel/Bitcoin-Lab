@@ -295,6 +295,36 @@ mod tests {
     }
 
     #[test]
+    fn persisted_history_round_trips_and_rejects_corruption() {
+        let dir = std::env::temp_dir().join(format!("bitcoin-lab-chain-{}", std::process::id()));
+        let path = dir.join("active-chain.json");
+        let mut tracker = ChainTracker::new(8, 64).unwrap();
+        let genesis = "0".repeat(64);
+        let block1 = "1".repeat(64);
+        tracker.recent = vec![block(0, &genesis, None), block(1, &block1, Some(&genesis))];
+        tracker.persist(&path).unwrap();
+        let reopened = ChainTracker::open(&path, 8, 64).unwrap();
+        assert_eq!(reopened.history(), tracker.history());
+        fs::write(&path, br#"{"version":99,"history":[]}"#).unwrap();
+        assert!(matches!(ChainTracker::open(&path, 8, 64), Err(ChainError::CorruptStore)));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn persisted_history_must_be_contiguous() {
+        let dir = std::env::temp_dir().join(format!("bitcoin-lab-chain-invalid-{}", std::process::id()));
+        let path = dir.join("active-chain.json");
+        fs::create_dir_all(&dir).unwrap();
+        let invalid = ChainStore { version: 1, history: vec![
+            block(4, &"4".repeat(64), Some(&"3".repeat(64))),
+            block(6, &"6".repeat(64), Some(&"5".repeat(64))),
+        ]};
+        fs::write(&path, serde_json::to_vec(&invalid).unwrap()).unwrap();
+        assert!(matches!(ChainTracker::open(&path, 8, 64), Err(ChainError::CorruptStore)));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn history_is_bounded_after_extension() {
         let mut tracker = ChainTracker::new(2, 128).unwrap();
         tracker.recent = vec![block(0, "genesis", None)];
