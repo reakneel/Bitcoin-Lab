@@ -4,6 +4,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+permissions:
+  contents: read
 jobs:
   web:
     runs-on: ubuntu-latest
@@ -15,9 +17,61 @@ jobs:
       - run: npm install
       - run: npm run build
       - run: npm test
+
   protocol:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --workspace --all-targets
+
+  bitcoin-core-regtest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Bitcoin Core
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=32.1
+          BASE_URL="https://bitcoincore.org/bin/bitcoin-core-${VERSION}"
+          ARCHIVE="bitcoin-${VERSION}-x86_64-linux-gnu.tar.gz"
+          curl -fsSLO "${BASE_URL}/${ARCHIVE}"
+          curl -fsSLO "${BASE_URL}/SHA256SUMS"
+          sha256sum --ignore-missing --check SHA256SUMS
+          tar -xzf "${ARCHIVE}"
+          echo "$PWD/bitcoin-${VERSION}/bin" >> "$GITHUB_PATH"
+      - name: Run two-node P2P sync and reorganization acceptance
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=32.1
+          export PATH="$PWD/bitcoin-${VERSION}/bin:$PATH"
+          DATADIR1="$RUNNER_TEMP/bitcoin-regtest-1"
+          DATADIR2="$RUNNER_TEMP/bitcoin-regtest-2"
+          RPC_USER=bitcoinlab
+          RPC_PASSWORD=ci-only-regtest-password
+          mkdir -p "$DATADIR1" "$DATADIR2"
+          bitcoind -regtest -daemon -server -datadir="$DATADIR1" \
+            -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" \
+            -rpcbind=127.0.0.1 -rpcallowip=127.0.0.1 -port=18444 \
+            -fallbackfee=0.0002
+          bitcoind -regtest -daemon -server -datadir="$DATADIR2" \
+            -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" \
+            -rpcbind=127.0.0.1 -rpcallowip=127.0.0.1 -port=18445 -rpcport=18446 \
+            -fallbackfee=0.0002
+          cleanup() {
+            bitcoin-cli -regtest -datadir="$DATADIR1" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" stop >/dev/null 2>&1 || true
+            bitcoin-cli -regtest -datadir="$DATADIR2" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" -rpcport=18446 stop >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          for attempt in $(seq 1 60); do
+            if bitcoin-cli -regtest -datadir="$DATADIR1" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" getblockchaininfo >/dev/null 2>&1 && \
+               bitcoin-cli -regtest -datadir="$DATADIR2" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" -rpcport=18446 getblockchaininfo >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          NODE1_CLI_ARGS="-datadir=$DATADIR1 -rpcuser=$RPC_USER -rpcpassword=$RPC_PASSWORD" \
+          NODE2_CLI_ARGS="-datadir=$DATADIR2 -rpcuser=$RPC_USER -rpcpassword=$RPC_PASSWORD -rpcport=18446" \
+            sh scripts/regtest-mesh-smoke.sh
