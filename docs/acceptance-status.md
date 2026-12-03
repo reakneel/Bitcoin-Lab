@@ -19,9 +19,9 @@ The Rust chain observer now supports an opt-in durable bounded header index (`Ch
 
 ## Latest verified CI
 
-- Workflow run: [CI #125](https://github.com/reakneel/Bitcoin-Lab/actions/runs/47162262241)
+- Workflow run: [CI #132](https://github.com/reakneel/Bitcoin-Lab/actions/runs/47162937619)
 - Result: all three jobs succeeded.
-- Rust workspace: 29 tests passed, 0 failed; two live-node integration tests are intentionally ignored in the ordinary unit-test job and run explicitly in their Regtest jobs.
+- Rust workspace: 32 tests passed, 0 failed; two live-node integration tests are intentionally ignored in the ordinary unit-test job and run explicitly in their Regtest jobs.
 - Web: production build succeeded; 7 tests passed across 4 test files.
 - Bitcoin Core 32.1 Regtest: two nodes connected over P2P, synchronized blocks, built competing branches, and converged after reorganization at height 103.
 - Live Rust RPC integration: 1 test passed against the running Regtest node, verifying chain info, block/header lookup, peer state, active chain tips, matured coinbase UTXO lookup, mempool inspection, rejection of a transaction with a nonexistent input, positive wallet-funded transaction acceptance, raw transaction broadcast, propagation into the second node's mempool over P2P, and durable chain-index reopen/resync.
