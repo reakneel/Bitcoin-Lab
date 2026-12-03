@@ -2,6 +2,8 @@
 
 Last implementation pass: December 2026
 
+The Rust chain observer now supports an opt-in durable bounded header index (`ChainTracker::open`, `persist`, and `sync_persisted`). The store validates version, hash shape, and parent/height continuity on load, and writes through a synced temporary file followed by rename. It remains an observer cache: Bitcoin Core still owns the authoritative UTXO set and chain selection.
+
 ## Completed in this pass
 
 - Removed the deprecated libbitcoinconsensus feature dependency; current Bitcoin Core no longer provides libbitcoinconsensus as a supported full-node validation interface.
@@ -34,7 +36,7 @@ Last implementation pass: December 2026
 
 ### Acceptance and hardening
 - Add positive transaction relay/spend coverage, peer disconnect/reconnect assertions, and more than two competing branches.
-- Add multi-restart/crash-recovery tests for the future persistent Rust chain index.
+- Add live Regtest acceptance for the Rust header-index persistence/restart path and crash-recovery behavior.
 - Add fuzzing and differential tests against Bitcoin Core.
 - Add a three-node LND Regtest environment with funded channels and real multi-hop payment, failure, timeout, and recovery tests.
 - Add secret handling, RPC TLS/allowlist guidance, rate limiting, and production threat modeling before exposing any RPC integration beyond localhost.
