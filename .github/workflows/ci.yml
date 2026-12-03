@@ -54,11 +54,11 @@ jobs:
           RPC_USER=bitcoinlab
           RPC_PASSWORD=ci-only-regtest-password
           mkdir -p "$DATADIR1" "$DATADIR2"
-          bitcoind -regtest -daemon -server -datadir="$DATADIR1" \
+          bitcoind -regtest -daemonwait -server -datadir="$DATADIR1" \
             -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" \
             -rpcbind=127.0.0.1 -rpcallowip=127.0.0.1 -port=18444 \
             -fallbackfee=0.0002
-          bitcoind -regtest -daemon -server -datadir="$DATADIR2" \
+          bitcoind -regtest -daemonwait -server -datadir="$DATADIR2" \
             -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" \
             -rpcbind=127.0.0.1 -rpcallowip=127.0.0.1 -port=18445 -rpcport=18446 \
             -fallbackfee=0.0002
