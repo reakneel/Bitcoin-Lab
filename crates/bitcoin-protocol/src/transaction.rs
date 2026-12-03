@@ -14,7 +14,7 @@ mod tests {
         "4368616e63656c6c6f72206f6e206272696e6b206f66207365636f6e64206261696c6f",
         "757420666f722062616e6b73ffffffff0100f2052a01000000434104678afdb0fe554827",
         "1967f1a67130b7105cd6a828e03909a67962e0ea1f61deb649f6bc3f4cef38c4f35504e",
-        "51ec112de5c384df7ba0b8d578a4c702b6bf11d5facac00000000"
+        "51ec112de5c384df7ba0b8d578a4c702b6bf11d5fac00000000"
     );
     fn from_hex(s: &str) -> Vec<u8> {
         s.as_bytes().chunks_exact(2).map(|p| u8::from_str_radix(std::str::from_utf8(p).unwrap(), 16).unwrap()).collect()
