@@ -1,4 +1,5 @@
 //! Bitcoin Lab protocol adapters and consensus primitives.
+pub mod chain;
 pub mod consensus;
 pub mod core_rpc;
 pub mod crypto;
