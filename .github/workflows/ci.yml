@@ -130,3 +130,31 @@ jobs:
           export BITCOIN_RPC_USER="$RPC_USER"
           export BITCOIN_RPC_PASSWORD="$RPC_PASSWORD"
           cargo test -p bitcoin-protocol --test core_rpc_regtest -- --ignored
+
+  lightning-regtest-multihop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Bitcoin Core and LND binaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          CORE_VERSION=32.1
+          CORE_ARCHIVE="bitcoin-${CORE_VERSION}-x86_64-linux-gnu.tar.gz"
+          curl -fsSLO "https://bitcoincore.org/bin/bitcoin-core-${CORE_VERSION}/${CORE_ARCHIVE}"
+          curl -fsSLO "https://bitcoincore.org/bin/bitcoin-core-${CORE_VERSION}/SHA256SUMS"
+          sha256sum --ignore-missing --check SHA256SUMS
+          tar -xzf "${CORE_ARCHIVE}"
+          LND_VERSION=v0.21.8-beta
+          LND_ARCHIVE="lnd-linux-amd64-${LND_VERSION}.tar.gz"
+          curl -fsSL -o "${LND_ARCHIVE}" "https://github.com/lightningnetwork/lnd/releases/download/${LND_VERSION}/${LND_ARCHIVE}"
+          echo "4910a14801e10164ca2ea67f5935e2486874331d56bbd0638a68c6158a8e82c9  ${LND_ARCHIVE}" | sha256sum --check -
+          tar -xzf "${LND_ARCHIVE}"
+      - name: Run three-node Lightning multi-hop payment on Regtest
+        shell: bash
+        run: |
+          set -euo pipefail
+          LND_BIN_DIR="$PWD/lnd-linux-amd64-v0.21.8-beta" \
+          BITCOIN_BIN_DIR="$PWD/bitcoin-32.1/bin" \
+            bash scripts/lnd-regtest-multihop.sh
