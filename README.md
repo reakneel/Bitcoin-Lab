@@ -10,8 +10,8 @@ Bitcoin Lab is a protocol laboratory with a browser learning interface and a Rus
 - **Bitcoin Core RPC:** authenticated JSON-RPC 1.0 client supporting chain/network information, block and header retrieval, UTXO queries, mempool acceptance, raw transaction broadcast, block submission, and peer/mempool inspection.
 - **Chain tracking:** reorg-aware active-chain observer that bootstraps a bounded recent-header window, emits connected/disconnected paths, and can persist/recover its validated header window through an atomic JSON-file replacement. This is a header index, not a UTXO database or independent chainstate.
 - **Validation boundary:** transaction acceptance is delegated to Core against its active UTXO set and mempool policy; block submission delegates full contextual block validation to Core.
-- **P2P primitives:** Bitcoin message envelope framing, async TCP transport, version/verack handshake with protocol-version and self-connection checks, and outbound peer broadcasting. This is not a complete independent P2P node.
-- **Lightning:** authenticated LND REST adapter for node info, route queries, and Router.SendPayment. LND performs route selection and HTLC forwarding.
+- **P2P primitives:** Bitcoin message envelope framing, async TCP transport, version/verack handshake with minimum-version, message-order, duplicate-message, and self-connection checks; the local version advertises transaction-relay support. Outbound peer broadcasting is supported. This is not a complete independent P2P node.
+- **Lightning:** authenticated LND REST adapter for node info, fee-bounded route queries, and fee-bounded Router.SendPayment with per-payment timeout. Supports LND self-signed TLS via an explicit CA certificate. A three-node LND Regtest job verifies a real Alice → Bob → Carol multi-hop payment through this adapter. LND performs channel state, route selection, and HTLC forwarding.
 
 ## Development
 
@@ -31,7 +31,7 @@ The Rust adapter uses Bitcoin Core JSON-RPC 1.0. It exposes testmempoolaccept fo
 
 ## Regtest acceptance
 
-The CI workflow downloads the pinned Bitcoin Core 32.1 Linux binary, verifies its published SHA256 checksum list, starts two isolated Regtest nodes, and runs scripts/regtest-mesh-smoke.sh. The script checks a real P2P connection, block synchronization, a competing branch, and convergence after a reorganization.
+The CI workflow downloads the pinned Bitcoin Core 32.1 Linux binary, verifies its published SHA256 checksum list, starts two isolated Regtest nodes, and runs scripts/regtest-mesh-smoke.sh. The script checks a real P2P connection, block synchronization, a competing branch, convergence after a reorganization, and transaction propagation between peers.
 
 To run the same test locally, start two Bitcoin Core Regtest nodes with separate data directories and RPC ports, then set NODE1_CLI_ARGS and NODE2_CLI_ARGS as shown in the workflow.
 
@@ -43,6 +43,6 @@ Multi-hop Lightning payments require reachable LND nodes, funded channels, and v
 
 This repository is **not an independent Bitcoin full node**. Bitcoin Core supplies the full node implementation and authoritative consensus engine. Bitcoin Lab currently provides protocol primitives, RPC integration, and limited P2P transport experiments. It does not independently implement a persistent UTXO database, block connect/disconnect and undo data, chain selection/reorganization, full headers/block synchronization, inbound peer lifecycle, peer discovery, compact-block relay, or all BIP message state machines.
 
-The standalone difficulty helper is arithmetic only; network-specific difficulty exceptions and full contextual header validation are delegated to Bitcoin Core. Lightning remains an LND adapter; this repository does not implement the BOLT channel state machine, HTLC lifecycle, commitment transactions, or on-chain recovery.
+The difficulty calculator models Bitcoin-style retarget boundaries, fourfold timespan clamping, testnet minimum-difficulty exceptions, and regtest no-retargeting. Full contextual header validation—including median-time-past, ancestry, checkpoints, and all network deployments—remains delegated to Bitcoin Core. Lightning remains an LND adapter; despite the live multi-hop acceptance test, this repository does not implement the native BOLT channel state machine, HTLC lifecycle, commitment transactions, or on-chain recovery.
 
 Do not use this project to custody funds or broadcast mainnet transactions until it has undergone security review and end-to-end validation. Regtest success demonstrates integration behavior, not production readiness.
