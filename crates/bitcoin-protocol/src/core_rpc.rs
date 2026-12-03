@@ -126,7 +126,7 @@ mod tests {
             let request = String::from_utf8_lossy(&request[..count]);
             assert!(request.to_ascii_lowercase().contains("authorization: basic"));
             assert!(request.contains("getblockchaininfo"));
-            assert!(request.contains("\\\"jsonrpc\\\":\\\"1.0\\\""));
+            assert!(request.contains("\\"jsonrpc\\":\\"1.0\\""));
             let body = r#"{"result":{"chain":"regtest","blocks":0},"error":null,"id":1}"#;
             let response = format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}", body.len(), body);
             socket.write_all(response.as_bytes()).await.unwrap();
