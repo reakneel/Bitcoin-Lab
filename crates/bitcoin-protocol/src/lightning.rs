@@ -9,6 +9,7 @@ use thiserror::Error;
 pub enum LightningError {
     #[error("invalid macaroon header; expected non-empty even-length hex")] InvalidMacaroon,
     #[error("invalid LND base URL")] InvalidBaseUrl,
+    #[error("payment timeout and fee limit must both be non-zero")] InvalidPaymentLimits,
     #[error("LND HTTP error: {0}")] Http(#[from] reqwest::Error),
     #[error("LND returned HTTP status {0}")] Status(StatusCode),
     #[error("LND returned no payment result")] EmptyResult,
@@ -17,7 +18,7 @@ pub enum LightningError {
 #[derive(Clone)]
 pub struct LndClient { base_url:String, macaroon:HeaderValue, http:Client }
 #[derive(Debug,Clone,Serialize)]
-pub struct SendPaymentRequest<'a>{pub payment_request:&'a str,pub timeout_seconds:u32}
+pub struct SendPaymentRequest<'a>{pub payment_request:&'a str,pub timeout_seconds:u32,pub fee_limit_sat:String}
 #[derive(Debug,Clone,Deserialize)]
 pub struct NodeInfo { pub alias:Option<String>,pub identity_pubkey:String,pub block_height:Option<u32>,pub synced_to_chain:Option<bool> }
 
@@ -48,9 +49,13 @@ impl LndClient {
         let r=self.auth(self.http.get(url)).send().await?;
         if !r.status().is_success(){return Err(LightningError::Status(r.status()));} Ok(r.json().await?)
     }
-    pub async fn send_payment(&self,invoice:&str,timeout_seconds:u32)->Result<Value,LightningError>{
-        let body=SendPaymentRequest{payment_request:invoice,timeout_seconds};
-        let r=self.auth(self.http.post(format!("{}/v2/router/send",self.base_url)).json(&body)).send().await?;
+    pub async fn send_payment(&self,invoice:&str,timeout_seconds:u32,fee_limit_sat:u64)->Result<Value,LightningError>{
+        if timeout_seconds == 0 || fee_limit_sat == 0 || fee_limit_sat > i64::MAX as u64 {
+            return Err(LightningError::InvalidPaymentLimits);
+        }
+        let body=SendPaymentRequest{payment_request:invoice,timeout_seconds,fee_limit_sat:fee_limit_sat.to_string()};
+        let request=self.auth(self.http.post(format!("{}/v2/router/send",self.base_url)).json(&body));
+        let r=request.timeout(Duration::from_secs(timeout_seconds as u64 + 10)).send().await?;
         if !r.status().is_success(){return Err(LightningError::Status(r.status()));}
         let body=r.text().await?; let mut last=None;
         for line in body.lines().filter(|l|!l.trim().is_empty()){last=Some(serde_json::from_str::<Value>(line)?);}
