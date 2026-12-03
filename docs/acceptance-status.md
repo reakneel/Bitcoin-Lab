@@ -15,12 +15,13 @@ Last implementation pass: December 2026
 
 ## Latest verified CI
 
-- Workflow run: [CI #76](https://github.com/reakneel/Bitcoin-Lab/actions/runs/47156172010)
+- Workflow run: [CI #80](https://github.com/reakneel/Bitcoin-Lab/actions/runs/47157860164)
 - Result: all three jobs succeeded.
 - Rust workspace: 19 tests passed, 0 failed; one live-node integration test is intentionally ignored in the ordinary unit-test job.
 - Web: production build succeeded; 7 tests passed across 4 test files.
 - Bitcoin Core 32.1 Regtest: two nodes connected over P2P, synchronized blocks, built competing branches, and converged after reorganization at height 103.
-- Live Rust RPC integration: 1 test passed against the running Regtest node, verifying chain info, block/header lookup, peer state, and active chain tips.
+- Live Rust RPC integration: 1 test passed against the running Regtest node, verifying chain info, block/header lookup, peer state, active chain tips, matured coinbase UTXO lookup, mempool inspection, and rejection of a well-formed transaction with a nonexistent input.
+- Restart acceptance: node 2 was stopped and restarted with the same data directory; its height and best-block hash survived restart, and it rejoined the P2P mesh with both nodes converged.
 
 ## Remaining implementation backlog
 
@@ -32,7 +33,8 @@ Last implementation pass: December 2026
 - Lightning remains an LND REST/router adapter; native BOLT channel state, HTLC lifecycle, commitment transactions, and on-chain recovery are not implemented in this repository.
 
 ### Acceptance and hardening
-- Extend Regtest tests to invalid transaction rejection, mempool relay, restart persistence, peer disconnect/reconnect, and more than two competing branches.
+- Add positive transaction relay/spend coverage, peer disconnect/reconnect assertions, and more than two competing branches.
+- Add multi-restart/crash-recovery tests for the future persistent Rust chain index.
 - Add fuzzing and differential tests against Bitcoin Core.
 - Add a three-node LND Regtest environment with funded channels and real multi-hop payment, failure, timeout, and recovery tests.
 - Add secret handling, RPC TLS/allowlist guidance, rate limiting, and production threat modeling before exposing any RPC integration beyond localhost.
