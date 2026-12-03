@@ -1,4 +1,4 @@
-use bitcoin_protocol::core_rpc::CoreRpcClient;
+use bitcoin_protocol::{chain::ChainTracker, core_rpc::CoreRpcClient};
 
 #[tokio::test]
 #[ignore = "requires a live Bitcoin Core Regtest node"]
@@ -60,4 +60,18 @@ async fn rust_rpc_client_reads_live_regtest_chain_and_peers() {
     assert!(tips.as_array().is_some_and(|items| {
         items.iter().any(|tip| tip["status"] == "active")
     }));
+
+    // Persist and reload the Rust observer's real active-chain header window.
+    let store_dir = std::env::temp_dir().join(format!("bitcoin-lab-regtest-chain-{}", std::process::id()));
+    let store_path = store_dir.join("active-chain.json");
+    let mut tracker = ChainTracker::open(&store_path, 256, 512).unwrap();
+    tracker.sync_persisted(&core, &store_path).await.unwrap();
+    let stored_tip = tracker.tip().unwrap().clone();
+    assert_eq!(stored_tip.hash, best_hash);
+    drop(tracker);
+    let mut reopened = ChainTracker::open(&store_path, 256, 512).unwrap();
+    assert_eq!(reopened.tip(), Some(&stored_tip));
+    assert!(reopened.sync_persisted(&core, &store_path).await.unwrap().is_none());
+    assert_eq!(reopened.tip().unwrap().hash, best_hash);
+    let _ = std::fs::remove_dir_all(store_dir);
 }
