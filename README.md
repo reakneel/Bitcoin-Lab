@@ -52,3 +52,16 @@ This repository is **not an independent Bitcoin full node**. Bitcoin Core suppli
 The difficulty calculator models Bitcoin-style retarget boundaries, fourfold timespan clamping, testnet minimum-difficulty exceptions, and regtest no-retargeting. Full contextual header validation—including median-time-past, ancestry, checkpoints, and all network deployments—remains delegated to Bitcoin Core. Lightning remains an LND adapter; despite the live multi-hop acceptance test, this repository does not implement the native BOLT channel state machine, HTLC lifecycle, commitment transactions, or on-chain recovery.
 
 Do not use this project to custody funds or broadcast mainnet transactions until it has undergone security review and end-to-end validation. Regtest success demonstrates integration behavior, not production readiness.
+
+
+## Connect a real Bitcoin Core node to the Vercel dashboard
+
+The web dashboard includes a read-only `/api/node-status` endpoint. To enable it, configure these **server-side** Vercel environment variables for the deployment:
+
+- `BITCOIN_RPC_URL`: an HTTPS URL for a private Bitcoin Core RPC gateway.
+- `BITCOIN_RPC_USER`: the dedicated RPC username.
+- `BITCOIN_RPC_PASSWORD`: the dedicated RPC password.
+
+Do not expose Bitcoin Core RPC directly to the public internet and do not put credentials in `VITE_*` variables. The endpoint only calls `getblockchaininfo`, `getnetworkinfo`, `getmempoolinfo`, and `getpeerinfo`; it has no arbitrary RPC method parameter and cannot submit transactions or control wallets. It requires HTTPS except for localhost development. Place an authenticated HTTPS gateway or private network connector in front of the node, restrict it to read-only methods, and use a dedicated low-privilege credential. After setting the variables, redeploy the Vercel project.
+
+Until those variables are configured, the UI explicitly reports that the node is not configured rather than showing fabricated chain data.
