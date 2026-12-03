@@ -74,6 +74,37 @@ pub fn retarget(previous_bits: u32, actual_timespan: u64, target_timespan: u64, 
     target_to_compact(&capped)
 }
 
+
+/// Calculate the next block's difficulty bits at a standard retarget boundary.
+///
+/// This applies the 2016-style interval gate and the fourfold timespan clamp.
+/// The caller supplies timestamps from the first and last blocks in the
+/// completed interval. Testnet minimum-difficulty exceptions, testnet4,
+/// signet/network parameter selection, and contextual header validation are
+/// intentionally not inferred here.
+pub fn expected_next_work_bits(
+    next_height: u32,
+    previous_bits: u32,
+    first_block_time: u64,
+    last_block_time: u64,
+    interval: u32,
+    target_timespan: u64,
+    pow_limit: &BigUint,
+) -> Result<u32, ConsensusError> {
+    if interval == 0 || target_timespan == 0 || pow_limit.is_zero() {
+        return Err(ConsensusError::InvalidRetargetParameters);
+    }
+    if next_height % interval != 0 {
+        return Ok(previous_bits);
+    }
+    retarget(
+        previous_bits,
+        last_block_time.saturating_sub(first_block_time),
+        target_timespan,
+        pow_limit,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -94,6 +125,32 @@ mod tests {
         let fast = retarget(0x1c0fffff, 1, 1_209_600, &limit).unwrap();
         assert!(compact_to_target(fast).unwrap() < compact_to_target(0x1c0fffff).unwrap());
         assert_eq!(retarget(0x1d00ffff, u64::MAX, 1_209_600, &limit).unwrap(), 0x1d00ffff);
+    }
+
+    #[test]
+    fn difficulty_changes_only_at_interval_boundary() {
+        let limit = compact_to_target(0x1d00ffff).unwrap();
+        let unchanged = expected_next_work_bits(
+            2015, 0x1d00ffff, 1_000, 1_100, 2016, 1_209_600, &limit,
+        ).unwrap();
+        assert_eq!(unchanged, 0x1d00ffff);
+
+        let adjusted = expected_next_work_bits(
+            2016, 0x1c0fffff, 1_000, 1_100, 2016, 1_209_600, &limit,
+        ).unwrap();
+        assert_eq!(
+            adjusted,
+            retarget(0x1c0fffff, 100, 1_209_600, &limit).unwrap()
+        );
+    }
+
+    #[test]
+    fn zero_interval_is_rejected() {
+        let limit = compact_to_target(0x1d00ffff).unwrap();
+        assert_eq!(
+            expected_next_work_bits(1, 0x1d00ffff, 0, 1, 0, 1_209_600, &limit),
+            Err(ConsensusError::InvalidRetargetParameters)
+        );
     }
     #[test]
     fn invalid_compact_values_rejected() {
