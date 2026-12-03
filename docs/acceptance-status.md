@@ -19,9 +19,9 @@ The Rust chain observer now supports an opt-in durable bounded header index (`Ch
 
 ## Latest verified CI
 
-- Workflow run: [CI #99](https://github.com/reakneel/Bitcoin-Lab/actions/runs/47160345450)
+- Workflow run: [CI #100](https://github.com/reakneel/Bitcoin-Lab/actions/runs/47160610474)
 - Result: all three jobs succeeded.
-- Rust workspace: 26 tests passed, 0 failed; one live-node integration test is intentionally ignored in the ordinary unit-test job.
+- Rust workspace: 27 tests passed, 0 failed; one live-node integration test is intentionally ignored in the ordinary unit-test job.
 - Web: production build succeeded; 7 tests passed across 4 test files.
 - Bitcoin Core 32.1 Regtest: two nodes connected over P2P, synchronized blocks, built competing branches, and converged after reorganization at height 103.
 - Live Rust RPC integration: 1 test passed against the running Regtest node, verifying chain info, block/header lookup, peer state, active chain tips, matured coinbase UTXO lookup, mempool inspection, rejection of a transaction with a nonexistent input, positive wallet-funded transaction acceptance, raw transaction broadcast, propagation into the second node's mempool over P2P, and durable chain-index reopen/resync.
@@ -39,7 +39,7 @@ The Rust chain observer now supports an opt-in durable bounded header index (`Ch
 ### Acceptance and hardening
 - Add positive transaction relay/spend coverage across peers, stronger peer disconnect/reconnect assertions, and more than two competing branches.
 - Add multi-process crash-recovery and corruption-injection acceptance for the Rust header-index store.
-- Add fuzzing and differential tests against Bitcoin Core.
+- Add fuzzing and differential tests against Bitcoin Core, including a corpus of contextual header sequences across mainnet, testnet, signet, and regtest.
 - Add a three-node LND Regtest environment with funded channels and real multi-hop payment, failure, timeout, and recovery tests.
 - Add secret handling, RPC TLS/allowlist guidance, rate limiting, and production threat modeling before exposing any RPC integration beyond localhost.
 
