@@ -228,7 +228,7 @@ mod tests {
         let before = tracker.history().to_vec();
         let result = tracker.apply_branch("a1", vec![block(2, "wrong", Some("other"))]);
         assert!(matches!(result, Err(ChainError::InvalidBranch)));
-        assert_eq!(tracker.history(), before);
+        assert_eq!(tracker.history().to_vec(), before);
     }
 
     #[test]
