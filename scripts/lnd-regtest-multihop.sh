@@ -117,10 +117,14 @@ bob_channel_active() {
 wait_for "Alice-Bob channel confirmation" alice_channel_active
 wait_for "Bob-Carol channel confirmation" bob_channel_active
 
+route_ready() {
+  lncli_for alice 10009 queryroutes "$CAROL_PUB" 1000 \
+    | jq -e '.routes | any(.[]; (.hops | length) >= 2)' >/dev/null 2>&1
+}
+wait_for "two-hop gossip route" route_ready
+
 INVOICE_JSON=$(lncli_for carol 10011 addinvoice --amt=1000)
 PAYMENT_REQUEST=$(echo "$INVOICE_JSON" | jq -r .payment_request)
-ROUTES=$(lncli_for alice 10009 queryroutes --dest="$CAROL_PUB" --amt=1000)
-echo "$ROUTES" | jq -e '.routes | any(.[]; (.hops | length) >= 2)' >/dev/null
 
 PAYMENT=$(lncli_for alice 10009 payinvoice --force --pay_req="$PAYMENT_REQUEST")
 echo "$PAYMENT" | jq -e '.payment_error == "" and (.payment_route.hops | length) >= 2' >/dev/null
