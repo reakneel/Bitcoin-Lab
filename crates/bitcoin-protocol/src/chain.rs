@@ -3,7 +3,7 @@
 //! The node remains authoritative for block validity and chain selection.
 //! This module observes its active tip and emits connected/disconnected block
 //! paths; it is not an independent chain-selection implementation.
-use std::{fs, io, path::Path, sync::atomic::{AtomicU64, Ordering}};
+use std::{fs, io, path::Path};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -103,15 +103,10 @@ impl ChainTracker {
         let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
         fs::create_dir_all(parent)?;
         let bytes = serde_json::to_vec(&ChainStore { version: 1, history: self.recent.clone() })?;
-        static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
-        let sequence = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-        let temp = path.with_extension(format!("tmp-{}-{sequence}", std::process::id()));
-        {
-            let mut file = fs::File::create(&temp)?;
-            file.write_all(&bytes)?;
-            file.sync_all()?;
-        }
-        fs::rename(&temp, path)?;
+        let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+        temp.write_all(&bytes)?;
+        temp.as_file().sync_all()?;
+        temp.persist(path).map_err(|error| ChainError::StorageIo(error.error))?;
         if let Ok(directory) = fs::File::open(parent) { let _ = directory.sync_all(); }
         Ok(())
     }
