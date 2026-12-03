@@ -113,7 +113,30 @@ impl CoreRpcClient {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tokio::{io::{AsyncReadExt, AsyncWriteExt}, net::TcpListener, task};
+    use tokio::{io::{AsyncReadExt, AsyncWriteExt}, net::{TcpListener, TcpStream}, task};
+
+    async fn read_http_request(socket: &mut TcpStream) -> String {
+        let mut bytes = Vec::new();
+        let mut chunk = [0; 2048];
+        loop {
+            let count = socket.read(&mut chunk).await.unwrap();
+            if count == 0 { break; }
+            bytes.extend_from_slice(&chunk[..count]);
+            if let Some(header_end) = bytes.windows(4).position(|window| window == [13, 10, 13, 10]) {
+                let headers = String::from_utf8_lossy(&bytes[..header_end]);
+                let content_length = headers.lines().find_map(|line| {
+                    let (name, value) = line.split_once(":")?;
+                    if name.eq_ignore_ascii_case("content-length") {
+                        value.trim().parse::<usize>().ok()
+                    } else {
+                        None
+                    }
+                }).unwrap_or(0);
+                if bytes.len() >= header_end + 4 + content_length { break; }
+            }
+        }
+        String::from_utf8(bytes).unwrap()
+    }
 
     #[tokio::test]
     async fn rpc_client_sends_authenticated_json_rpc_request() {
@@ -121,9 +144,7 @@ mod tests {
         let address = listener.local_addr().unwrap();
         let server = task::spawn(async move {
             let (mut socket, _) = listener.accept().await.unwrap();
-            let mut request = vec![0; 8192];
-            let count = socket.read(&mut request).await.unwrap();
-            let request = String::from_utf8_lossy(&request[..count]);
+            let request = read_http_request(&mut socket).await;
             assert!(request.to_ascii_lowercase().contains("authorization: basic"));
             assert!(request.contains("getblockchaininfo"));
             let body = r#"{"result":{"chain":"regtest","blocks":0},"error":null,"id":1}"#;
@@ -142,8 +163,7 @@ mod tests {
         let address = listener.local_addr().unwrap();
         let server = task::spawn(async move {
             let (mut socket, _) = listener.accept().await.unwrap();
-            let mut request = [0; 8192];
-            let _ = socket.read(&mut request).await.unwrap();
+            let _request = read_http_request(&mut socket).await;
             let body = r#"{"result":null,"error":{"code":-8,"message":"Block height out of range"},"id":1}"#;
             let response = format!("HTTP/1.1 500 Internal Server Error\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}", body.len(), body);
             socket.write_all(response.as_bytes()).await.unwrap();
