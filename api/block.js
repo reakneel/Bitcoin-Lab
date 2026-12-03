@@ -1,4 +1,4 @@
-import { callBitcoinRpc, handleRpcError, sendJson } from "./_lib/bitcoin-rpc.js";
+import { callBitcoinRpc, handleRpcError, sendJson } from "../server/bitcoin-rpc.js";
 export default async function handler(request, response) {
   response.setHeader("Cache-Control", "no-store, max-age=0");
   response.setHeader("X-Content-Type-Options", "nosniff");
