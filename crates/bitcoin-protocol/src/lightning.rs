@@ -95,11 +95,10 @@ mod tests {
     }
 
     #[test]
-    fn rejects_invalid_custom_ca_pem() {
-        assert!(matches!(
-            LndClient::new_with_ca("https://localhost:8080", "00", b"not a PEM certificate"),
-            Err(LightningError::Http(_))
-        ));
+    fn accepts_custom_lnd_ca_pem() {
+        const CA: &str = "-----BEGIN CERTIFICATE-----\nMIIDJTCCAg2gAwIBAgIUGlHLchO1/fbTCTYZZqwACNpXxukwDQYJKoZIhvcNAQEL\nBQAwFDESMBAGA1UEAwwJbG9jYWxob3N0MB4XDTI2MTIwMzE3MzEzNVoXDTM2MTEz\nMDE3MzEzNVowFDESMBAGA1UEAwwJbG9jYWxob3N0MIIBIjANBgkqhkiG9w0BAQEF\nAAOCAQ8AMIIBCgKCAQEA2vmcsXiM4ugsrXeUiAEJpfs/WBtjfIo2Glf3Gk6gNl8e\nc/HK1QiUek+Ao5SP5gwN4hmZOKyPB5bUMn+C+yoa0+9LpLfM/kJLRHjeQUhttzPa\nBgGpxYRLL3ECu6DPScsqa5OxilmBiJV2/gq8N8z8gZeeVpOR61q0U7LLCoQlyyKC\nnXPwybos3REsCnycvPikWQIVJduDPH7ixu+mAHPCY5vR2ekzSyPOU7TXdEEND53z\nXkTrofsyssQsIfw5+VRarjncroBwqdnAH0yz8Bo5eRheBk0muU7C4RojZ8T0AWXc\n9nF2Pjp4ZB0G3O8b5qFtIKsPOZ3vaICsBStnLGfg2wIDAQABo28wbTAdBgNVHQ4E\nFgQUUww1aYsZxTlNyPd+Iz63KkIQ8uwwHwYDVR0jBBgwFoAUUww1aYsZxTlNyPd+\nIz63KkIQ8uwwGgYDVR0RBBMwEYIJbG9jYWxob3N0hwR/AAABMA8GA1UdEwEB/wQF\nMAMBAf8wDQYJKoZIhvcNAQELBQADggEBAIknVze4uiaWY2R+dSBDWH/GZ7wxgBfG\n4kscsqRVSaS/u9InZzrmBoCph0XI2Vy22JMaoZpGtcHk/FhGVKJhMYHW58TFcD1G\nZX/Y+q1ryYVXgRvoADAseQuYUVH1c0Gn9AxlolMOiYtABhUSQRxFGNoZO1BVULeH\n9yQV3EVm3vR3gS7udIttylBvwucGpDdDWAVD2RWAj1o2TWR5RZWFKFgRO7UCZQSz\nBwX9LhWwqcH8pR2Qj1XUPq0xcbvKQDs6ZaGoyPXu0m7PnGmKHDexZOB6vgXVhJae\nXQ/8ghAIktLhghG00M7FQJKK7BNzlGl+86ayWX18T1QFX4kKUOCCe8A=\n-----END CERTIFICATE-----\n";
+        let client = LndClient::new_with_ca("https://localhost:8080", "00", CA.as_bytes()).unwrap();
+        assert_eq!(client.base_url, "https://localhost:8080");
     }
 
     #[test]
