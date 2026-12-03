@@ -64,7 +64,7 @@ async fn rust_rpc_client_reads_live_regtest_chain_and_peers() {
     // Build a real wallet-funded transaction without broadcasting it first.
     let recipient = wallet.call("getnewaddress", serde_json::json!([])).await.unwrap();
     let recipient = recipient.as_str().unwrap();
-    let outputs = serde_json::json!([{recipient: 0.01}]);
+    let outputs = serde_json::json!([{(recipient): 0.01}]);
     let funded = wallet.call(
         "walletcreatefundedpsbt",
         serde_json::json!([[], outputs, 0, {"lockUnspents": true}, true]),
