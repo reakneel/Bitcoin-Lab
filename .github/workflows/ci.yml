@@ -7,6 +7,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+
+# Keep the latest main/PR run instead of burning runners on stale pushes.
+concurrency:
+  group: bitcoin-lab-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   web:
     runs-on: ubuntu-latest
