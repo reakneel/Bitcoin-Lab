@@ -1,5 +1,5 @@
-//! Async Bitcoin P2P transport and version/verack handshake.
-use std::{io, net::SocketAddr};
+//! Async Bitcoin P2P transport, handshake, and outbound peer mesh.
+use std::{io, net::SocketAddr, time::{SystemTime, UNIX_EPOCH}};
 use tokio::{io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt}, net::TcpStream};
 use crate::wire::{WireError, WireMessage};
 
@@ -40,24 +40,21 @@ pub async fn write_message<W: AsyncWrite + Unpin>(
 fn version_payload(local_version: i32, nonce: u64) -> Vec<u8> {
     let mut p = Vec::with_capacity(86);
     p.extend_from_slice(&local_version.to_le_bytes());
-    p.extend_from_slice(&0u64.to_le_bytes()); // services
-    p.extend_from_slice(&chrono_free_now().to_le_bytes());
-    p.extend_from_slice(&0u64.to_le_bytes()); // receiver services
-    p.extend_from_slice(&[0u8; 16]); // receiver IPv6-mapped address
+    p.extend_from_slice(&0u64.to_le_bytes());
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() as i64;
+    p.extend_from_slice(&now.to_le_bytes());
+    p.extend_from_slice(&0u64.to_le_bytes());
+    p.extend_from_slice(&[0u8; 16]);
     p.extend_from_slice(&0u16.to_be_bytes());
-    p.extend_from_slice(&0u64.to_le_bytes()); // sender services
-    p.extend_from_slice(&[0u8; 16]); // sender IPv6-mapped address
+    p.extend_from_slice(&0u64.to_le_bytes());
+    p.extend_from_slice(&[0u8; 16]);
     p.extend_from_slice(&0u16.to_be_bytes());
     p.extend_from_slice(&nonce.to_le_bytes());
-    p.push(0); // empty user-agent compact-size string
-    p.extend_from_slice(&0i32.to_le_bytes()); // start height
-    p.push(0); // relay=false
+    p.push(0);
+    p.extend_from_slice(&0i32.to_le_bytes());
+    p.push(0);
     p
 }
-
-// Keep timestamps injectable in the future; this first transport milestone
-// uses a stable nonzero Unix timestamp to make handshakes deterministic.
-fn chrono_free_now() -> i64 { 1_700_000_000 }
 
 pub async fn handshake(
     stream: &mut TcpStream, magic: [u8; 4], local_version: i32, nonce: u64,
@@ -72,6 +69,7 @@ pub async fn handshake(
         match message.command.as_str() {
             "version" => {
                 if got_version { return Err(P2pError::Handshake("duplicate version")); }
+                if message.payload.len() < 46 { return Err(P2pError::Handshake("short version payload")); }
                 got_version = true;
                 write_message(stream, &WireMessage { magic, command: "verack".into(), payload: vec![] }).await?;
             }
@@ -91,6 +89,43 @@ pub async fn connect_peer(
     let mut stream = TcpStream::connect(address).await?;
     handshake(&mut stream, magic, local_version, nonce).await?;
     Ok(stream)
+}
+
+/// Maintains authenticated TCP peer sessions and relays outbound messages to
+/// every connected peer. Inbound message dispatch and chain-sync policy are
+/// intentionally owned by the node/session layer.
+#[derive(Default)]
+pub struct PeerMesh {
+    peers: Vec<TcpStream>,
+    magic: [u8; 4],
+}
+
+impl PeerMesh {
+    pub fn new(magic: [u8; 4]) -> Self { Self { peers: Vec::new(), magic } }
+    pub fn peer_count(&self) -> usize { self.peers.len() }
+
+    pub async fn connect(
+        &mut self, address: SocketAddr, local_version: i32, nonce: u64,
+    ) -> Result<(), P2pError> {
+        let stream = connect_peer(address, self.magic, local_version, nonce).await?;
+        self.peers.push(stream);
+        Ok(())
+    }
+
+    pub async fn broadcast(&mut self, command: &str, payload: &[u8]) -> usize {
+        let mut delivered = 0;
+        let mut index = 0;
+        while index < self.peers.len() {
+            let message = WireMessage { magic: self.magic, command: command.to_owned(), payload: payload.to_vec() };
+            if write_message(&mut self.peers[index], &message).await.is_ok() {
+                delivered += 1;
+                index += 1;
+            } else {
+                self.peers.swap_remove(index);
+            }
+        }
+        delivered
+    }
 }
 
 #[cfg(test)]
