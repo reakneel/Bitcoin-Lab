@@ -109,6 +109,36 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn rejects_self_connection_nonce() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let magic = [0xfa, 0xbf, 0xb5, 0xda];
+        let server = task::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let _ = read_message(&mut stream, magic).await.unwrap();
+            write_message(&mut stream, &WireMessage { magic, command: "version".into(), payload: version_payload(70016, 42) }).await.unwrap();
+        });
+        let mut client = TcpStream::connect(addr).await.unwrap();
+        assert!(matches!(handshake(&mut client, magic, 70016, 42).await, Err(P2pError::SelfConnection)));
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn rejects_unsupported_peer_protocol_version() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let magic = [0xfa, 0xbf, 0xb5, 0xda];
+        let server = task::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let _ = read_message(&mut stream, magic).await.unwrap();
+            write_message(&mut stream, &WireMessage { magic, command: "version".into(), payload: version_payload(60000, 2) }).await.unwrap();
+        });
+        let mut client = TcpStream::connect(addr).await.unwrap();
+        assert!(matches!(handshake(&mut client, magic, 70016, 1).await, Err(P2pError::UnsupportedProtocolVersion(60000))));
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
     async fn local_tcp_peers_complete_version_verack() {
         let listener=TcpListener::bind("127.0.0.1:0").await.unwrap(); let addr=listener.local_addr().unwrap();
         let magic=[0xfa,0xbf,0xb5,0xda];
