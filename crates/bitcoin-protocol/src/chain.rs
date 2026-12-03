@@ -317,6 +317,19 @@ mod tests {
     }
 
     #[test]
+    fn persisted_history_rejects_non_hex_block_hashes() {
+        let dir = std::env::temp_dir().join(format!("bitcoin-lab-chain-hex-{}", std::process::id()));
+        let path = dir.join("active-chain.json");
+        fs::create_dir_all(&dir).unwrap();
+        let invalid = ChainStore { version: 1, history: vec![
+            block(0, &"z".repeat(64), None),
+        ]};
+        fs::write(&path, serde_json::to_vec(&invalid).unwrap()).unwrap();
+        assert!(matches!(ChainTracker::open(&path, 8, 64), Err(ChainError::CorruptStore)));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn persisted_history_must_be_contiguous() {
         let dir = std::env::temp_dir().join(format!("bitcoin-lab-chain-invalid-{}", std::process::id()));
         let path = dir.join("active-chain.json");
