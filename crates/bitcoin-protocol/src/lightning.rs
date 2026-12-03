@@ -63,7 +63,8 @@ impl LndClient {
         if !r.status().is_success(){return Err(LightningError::Status(r.status()));}
         let body=r.text().await?; let mut last=None;
         for line in body.lines().filter(|l|!l.trim().is_empty()){last=Some(serde_json::from_str::<Value>(line)?);}
-        last.ok_or(LightningError::EmptyResult)
+        let response = last.ok_or(LightningError::EmptyResult)?;
+        Ok(response.get("result").cloned().unwrap_or(response))
     }
 }
 
