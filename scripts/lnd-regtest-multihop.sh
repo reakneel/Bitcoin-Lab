@@ -70,6 +70,10 @@ wait_for() {
     sleep 1
   done
   echo "timed out waiting for $description" >&2
+  if [ -f "$LOG_DIR/routes.err" ]; then cat "$LOG_DIR/routes.err" >&2 || true; fi
+  if [ -f "$LOG_DIR/routes.json" ]; then cat "$LOG_DIR/routes.json" >&2 || true; fi
+  lncli_for alice 10009 describegraph --include_unannounced >"$LOG_DIR/alice-graph.json" 2>&1 || true
+  if [ -f "$LOG_DIR/alice-graph.json" ]; then cat "$LOG_DIR/alice-graph.json" >&2 || true; fi
   for log in "$LOG_DIR"/*.log; do echo "===== $log =====" >&2; cat "$log" >&2 || true; done
   exit 1
 }
