@@ -27,7 +27,7 @@ Requirements: Node.js 22+, npm 10+, stable Rust toolchain, and (for live integra
 
 The browser learning interface is deployed at https://bitcoin-lab-test2022satres-projects.vercel.app and is automatically rebuilt from `main`. Vercel serves the Vite/React frontend only. The Rust protocol crate, Bitcoin Core RPC service, and LND adapter are not hosted as Vercel functions; real-node integration is exercised separately by the Regtest CI jobs.
 
-The deployed UI currently provides educational simulations. It does not connect the browser to a live Bitcoin node, sign transactions, or broadcast mainnet transactions. Keep RPC credentials, macaroon values, and wallet secrets out of Vite client-side environment variables.
+The deployed UI currently provides educational simulations. It does not connect the browser to a live Bitcoin node, sign transactions, or broadcast mainnet transactions. The `/api/health` endpoint reports the Vercel function runtime and deployed commit; its capability flags intentionally report live Bitcoin RPC and native Lightning as unavailable. Keep RPC credentials, macaroon values, and wallet secrets out of Vite client-side environment variables.
 
 ## Bitcoin Core RPC
 
