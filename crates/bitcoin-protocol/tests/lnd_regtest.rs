@@ -22,6 +22,6 @@ async fn rust_lnd_adapter_queries_and_pays_over_a_real_two_hop_route() {
     assert_eq!(payment["status"], "SUCCEEDED", "payment did not settle: {payment}");
     assert!(payment["payment_preimage"].as_str().is_some_and(|value| !value.is_empty()));
     assert!(payment["htlcs"].as_array().is_some_and(|attempts| {
-        attempts.iter().any(|attempt| attempt["status"] == "SUCCEEDED")
+        attempts.iter().any(|attempt| attempt["preimage"].as_str().is_some_and(|value| !value.is_empty()))
     }));
 }
