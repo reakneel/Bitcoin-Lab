@@ -7,7 +7,9 @@ async fn rust_lnd_adapter_queries_and_pays_over_a_real_two_hop_route() {
     let macaroon = std::env::var("LND_MACAROON_HEX").expect("LND_MACAROON_HEX");
     let destination = std::env::var("LND_DEST_PUBKEY").expect("LND_DEST_PUBKEY");
     let invoice = std::env::var("LND_PAYMENT_REQUEST").expect("LND_PAYMENT_REQUEST");
-    let client = LndClient::new(base_url, &macaroon).unwrap();
+    let ca_path = std::env::var("LND_TLS_CERT").expect("LND_TLS_CERT");
+    let ca_pem = std::fs::read(ca_path).unwrap();
+    let client = LndClient::new_with_ca(base_url, &macaroon, &ca_pem).unwrap();
 
     let info = client.get_info().await.unwrap();
     assert!(info.synced_to_chain.unwrap_or(false));
