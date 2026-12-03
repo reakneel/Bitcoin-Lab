@@ -5,7 +5,7 @@ Bitcoin Lab is evolving from a browser-first teaching MVP into a protocol labora
 ## Current protocol workspace
 
 - **secp256k1:** compressed public-key derivation, DER ECDSA signing/verification, and BIP340 Schnorr signing/verification.
-- **Block headers:** exact 80-byte field serialization, deserialization, double-SHA-256 block hash, compact target conversion, proof-of-work comparison, and retarget arithmetic with fourfold time clamps and powLimit.
+- **Block headers:** exact 80-byte field serialization, deserialization, double-SHA-256 block hash, compact target conversion, proof-of-work comparison, and a height-gated retarget helper with fourfold time clamps and powLimit. Network-specific difficulty exceptions and full contextual validation remain outstanding.
 - **Transactions:** canonical Bitcoin consensus serialization/deserialization and txid/wtxid access through rust-bitcoin.
 - **Script verification adapter:** prevout-backed transaction input script verification through rust-bitcoin's optional Bitcoin Core libconsensus binding. The caller must supply validated UTXOs and activation-appropriate flags.
 - **P2P transport:** Bitcoin message envelope framing (magic, command, payload length, checksum), async TCP transport, version/verack handshake, and outbound peer mesh broadcasting.
