@@ -62,7 +62,7 @@ start_lnd carol 9737 10011 8082
 
 wait_for() {
   local description="$1"; shift
-  for attempt in $(seq 1 180); do
+  for attempt in $(seq 1 300); do
     if "$@"; then
       echo "ready: $description"
       return 0
