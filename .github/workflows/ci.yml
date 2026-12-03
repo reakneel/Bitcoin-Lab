@@ -58,7 +58,7 @@ jobs:
           mkdir -p "$DATADIR1" "$DATADIR2"
           cleanup() {
             bitcoin-cli -regtest -datadir="$DATADIR1" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" stop >/dev/null 2>&1 || true
-            bitcoin-cli -regtest -datadir="$DATADIR2" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" -rpcport=18446 stop >/dev/null 2>&1 || true
+            bitcoin-cli -regtest -datadir="$DATADIR2" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" -rpcport=29443 stop >/dev/null 2>&1 || true
           }
           trap cleanup EXIT
           if ! bitcoind -regtest -daemonwait -server -datadir="$DATADIR1" \
@@ -70,18 +70,18 @@ jobs:
           fi
           if ! bitcoind -regtest -daemonwait -server -datadir="$DATADIR2" \
             -debuglogfile="$DEBUG_LOG2" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" \
-            -rpcbind=127.0.0.1 -rpcallowip=127.0.0.1 -port=18445 -rpcport=18446 \
+            -rpcbind=127.0.0.1 -rpcallowip=127.0.0.1 -port=19444 -rpcport=29443 \
             -fallbackfee=0.0002; then
             cat "$DEBUG_LOG2" || true
             exit 1
           fi
           for attempt in $(seq 1 60); do
             if bitcoin-cli -regtest -datadir="$DATADIR1" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" getblockchaininfo >/dev/null 2>&1 && \
-               bitcoin-cli -regtest -datadir="$DATADIR2" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" -rpcport=18446 getblockchaininfo >/dev/null 2>&1; then
+               bitcoin-cli -regtest -datadir="$DATADIR2" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" -rpcport=29443 getblockchaininfo >/dev/null 2>&1; then
               break
             fi
             sleep 1
           done
           NODE1_CLI_ARGS="-datadir=$DATADIR1 -rpcuser=$RPC_USER -rpcpassword=$RPC_PASSWORD" \
-          NODE2_CLI_ARGS="-datadir=$DATADIR2 -rpcuser=$RPC_USER -rpcpassword=$RPC_PASSWORD -rpcport=18446" \
+          NODE2_CLI_ARGS="-datadir=$DATADIR2 -rpcuser=$RPC_USER -rpcpassword=$RPC_PASSWORD -rpcport=29443" \
             sh scripts/regtest-mesh-smoke.sh
