@@ -104,11 +104,11 @@ ALICE_PUB=$(echo "$ALICE_INFO" | jq -r .identity_pubkey)
 BOB_PUB=$(echo "$BOB_INFO" | jq -r .identity_pubkey)
 CAROL_PUB=$(echo "$CAROL_INFO" | jq -r .identity_pubkey)
 
-lncli_for alice 10009 connect "$BOB_PUB@127.0.0.1:9736" >/dev/null
-lncli_for bob 10010 connect "$CAROL_PUB@127.0.0.1:9737" >/dev/null
+lncli_for alice 10009 connect --perm "$BOB_PUB@127.0.0.1:9736" >/dev/null
+lncli_for bob 10010 connect --perm "$CAROL_PUB@127.0.0.1:9737" >/dev/null
 
-lncli_for alice 10009 openchannel --node_key="$BOB_PUB" --local_amt=1000000 --push_amt=250000 --sat_per_vbyte=1 >"$LOG_DIR/open-alice-bob.json"
-lncli_for bob 10010 openchannel --node_key="$CAROL_PUB" --local_amt=1000000 --push_amt=250000 --sat_per_vbyte=1 >"$LOG_DIR/open-bob-carol.json"
+lncli_for alice 10009 openchannel --node_key="$BOB_PUB" --local_amt=1000000 --push_amt=250000 --sat_per_vbyte=1 --private=false >"$LOG_DIR/open-alice-bob.json"
+lncli_for bob 10010 openchannel --node_key="$CAROL_PUB" --local_amt=1000000 --push_amt=250000 --sat_per_vbyte=1 --private=false >"$LOG_DIR/open-bob-carol.json"
 
 "$BITCOIN_CLI" -regtest -datadir="$BITCOIN_DIR" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" generatetoaddress 6 "$ALICE_ADDR" >/dev/null
 
@@ -120,6 +120,13 @@ bob_channel_active() {
 }
 wait_for "Alice-Bob channel confirmation" alice_channel_active
 wait_for "Bob-Carol channel confirmation" bob_channel_active
+
+alice_graph_synced() { lncli_for alice 10009 getinfo | jq -e '.synced_to_graph == true' >/dev/null 2>&1; }
+bob_graph_synced() { lncli_for bob 10010 getinfo | jq -e '.synced_to_graph == true' >/dev/null 2>&1; }
+carol_graph_synced() { lncli_for carol 10011 getinfo | jq -e '.synced_to_graph == true' >/dev/null 2>&1; }
+wait_for "Alice graph sync" alice_graph_synced
+wait_for "Bob graph sync" bob_graph_synced
+wait_for "Carol graph sync" carol_graph_synced
 
 route_ready() {
   if ! lncli_for alice 10009 queryroutes --fee_limit=100 "$CAROL_PUB" 1000 \
