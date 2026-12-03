@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${LND_BIN_DIR:?set LND_BIN_DIR}"
+: "${BITCOIN_BIN_DIR:?set BITCOIN_BIN_DIR}"
+: "${RUNNER_TEMP:?set RUNNER_TEMP}"
+
+BITCOIND="$BITCOIN_BIN_DIR/bitcoind"
+BITCOIN_CLI="$BITCOIN_BIN_DIR/bitcoin-cli"
+LND="$LND_BIN_DIR/lnd"
+LNCLI="$LND_BIN_DIR/lncli"
+RPC_USER=lightning-ci
+RPC_PASSWORD=lightning-ci-regtest-password
+BITCOIN_DIR="$RUNNER_TEMP/lnd-bitcoin"
+LND_ROOT="$RUNNER_TEMP/lnd-mesh"
+LOG_DIR="$RUNNER_TEMP/lnd-logs"
+mkdir -p "$BITCOIN_DIR" "$LND_ROOT" "$LOG_DIR"
+
+lncli_for() {
+  local name="$1" rpc="$2"
+  shift 2
+  "$LNCLI" --network=regtest --lnddir="$LND_ROOT/$name" \
+    --rpcserver="127.0.0.1:$rpc" "$@"
+}
+
+cleanup() {
+  set +e
+  for item in "alice:10009" "bob:10010" "carol:10011"; do
+    name="${item%%:*}"; rpc="${item##*:}"
+    lncli_for "$name" "$rpc" stop >/dev/null 2>&1 || true
+  done
+  "$BITCOIN_CLI" -regtest -datadir="$BITCOIN_DIR" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" stop >/dev/null 2>&1 || true
+  wait || true
+}
+trap cleanup EXIT
+
+"$BITCOIND" -regtest -daemonwait -server -txindex=1 \
+  -datadir="$BITCOIN_DIR" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" \
+  -rpcbind=127.0.0.1 -rpcallowip=127.0.0.1 -port=18444 -rpcport=18443 \
+  -zmqpubrawblock=tcp://127.0.0.1:28332 -zmqpubrawtx=tcp://127.0.0.1:28333 \
+  -fallbackfee=0.0002
+
+start_lnd() {
+  local name="$1" p2p="$2" rpc="$3" rest="$4"
+  local dir="$LND_ROOT/$name"
+  mkdir -p "$dir" "$dir/data" "$dir/logs"
+  "$LND" --lnddir="$dir" --datadir="$dir/data" --logdir="$dir/logs" \
+    --bitcoin.active --bitcoin.regtest --bitcoin.node=bitcoind \
+    --bitcoind.rpchost=127.0.0.1:18443 --bitcoind.rpcuser="$RPC_USER" \
+    --bitcoind.rpcpass="$RPC_PASSWORD" \
+    --bitcoind.zmqpubrawblock=tcp://127.0.0.1:28332 \
+    --bitcoind.zmqpubrawtx=tcp://127.0.0.1:28333 \
+    --noseedbackup --nobootstrap --bitcoin.defaultchanconfs=1 \
+    --listen=127.0.0.1:"$p2p" --rpclisten=127.0.0.1:"$rpc" \
+    --restlisten=127.0.0.1:"$rest" --debuglevel=info \
+    >"$LOG_DIR/$name.log" 2>&1 &
+}
+
+start_lnd alice 9735 10009 8080
+start_lnd bob 9736 10010 8081
+start_lnd carol 9737 10011 8082
+
+wait_for() {
+  local description="$1"; shift
+  for attempt in $(seq 1 180); do
+    if "$@"; then
+      echo "ready: $description"
+      return 0
+    fi
+    sleep 1
+  done
+  echo "timed out waiting for $description" >&2
+  for log in "$LOG_DIR"/*.log; do echo "===== $log =====" >&2; cat "$log" >&2 || true; done
+  exit 1
+}
+
+alice_ready() { lncli_for alice 10009 getinfo >/dev/null 2>&1; }
+bob_ready() { lncli_for bob 10010 getinfo >/dev/null 2>&1; }
+carol_ready() { lncli_for carol 10011 getinfo >/dev/null 2>&1; }
+wait_for "three LND wallets" alice_ready
+wait_for "Bob wallet" bob_ready
+wait_for "Carol wallet" carol_ready
+
+ALICE_ADDR=$(lncli_for alice 10009 newaddress p2wkh | jq -r .address)
+BOB_ADDR=$(lncli_for bob 10010 newaddress p2wkh | jq -r .address)
+"$BITCOIN_CLI" -regtest -datadir="$BITCOIN_DIR" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" generatetoaddress 101 "$ALICE_ADDR" >/dev/null
+"$BITCOIN_CLI" -regtest -datadir="$BITCOIN_DIR" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" generatetoaddress 101 "$BOB_ADDR" >/dev/null
+
+alice_synced() { lncli_for alice 10009 getinfo | jq -e '.synced_to_chain == true' >/dev/null 2>&1; }
+bob_synced() { lncli_for bob 10010 getinfo | jq -e '.synced_to_chain == true' >/dev/null 2>&1; }
+carol_synced() { lncli_for carol 10011 getinfo | jq -e '.synced_to_chain == true' >/dev/null 2>&1; }
+wait_for "Alice chain sync" alice_synced
+wait_for "Bob chain sync" bob_synced
+wait_for "Carol chain sync" carol_synced
+
+ALICE_INFO=$(lncli_for alice 10009 getinfo)
+BOB_INFO=$(lncli_for bob 10010 getinfo)
+CAROL_INFO=$(lncli_for carol 10011 getinfo)
+ALICE_PUB=$(echo "$ALICE_INFO" | jq -r .identity_pubkey)
+BOB_PUB=$(echo "$BOB_INFO" | jq -r .identity_pubkey)
+CAROL_PUB=$(echo "$CAROL_INFO" | jq -r .identity_pubkey)
+
+lncli_for alice 10009 connect "$BOB_PUB@127.0.0.1:9736" >/dev/null
+lncli_for bob 10010 connect "$CAROL_PUB@127.0.0.1:9737" >/dev/null
+
+lncli_for alice 10009 openchannel --node_key="$BOB_PUB" --local_amt=1000000 --push_amt=250000 --sat_per_vbyte=1 >"$LOG_DIR/open-alice-bob.json"
+lncli_for bob 10010 openchannel --node_key="$CAROL_PUB" --local_amt=1000000 --push_amt=250000 --sat_per_vbyte=1 >"$LOG_DIR/open-bob-carol.json"
+
+"$BITCOIN_CLI" -regtest -datadir="$BITCOIN_DIR" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" generatetoaddress 6 "$ALICE_ADDR" >/dev/null
+
+alice_channel_active() {
+  lncli_for alice 10009 listchannels | jq -e --arg remote "$BOB_PUB" '.channels | any(.[]; .remote_pubkey == $remote and .active == true)' >/dev/null
+}
+bob_channel_active() {
+  lncli_for bob 10010 listchannels | jq -e --arg remote "$CAROL_PUB" '.channels | any(.[]; .remote_pubkey == $remote and .active == true)' >/dev/null
+}
+wait_for "Alice-Bob channel confirmation" alice_channel_active
+wait_for "Bob-Carol channel confirmation" bob_channel_active
+
+INVOICE_JSON=$(lncli_for carol 10011 addinvoice --amt=1000)
+PAYMENT_REQUEST=$(echo "$INVOICE_JSON" | jq -r .payment_request)
+ROUTES=$(lncli_for alice 10009 queryroutes --dest="$CAROL_PUB" --amt=1000)
+echo "$ROUTES" | jq -e '.routes | any(.[]; (.hops | length) >= 2)' >/dev/null
+
+PAYMENT=$(lncli_for alice 10009 payinvoice --force --pay_req="$PAYMENT_REQUEST")
+echo "$PAYMENT" | jq -e '.payment_error == "" and (.payment_route.hops | length) >= 2' >/dev/null
+
+echo "LND three-node Regtest passed: Alice paid Carol through Bob with a two-hop route."
+echo "Alice: $ALICE_PUB"
+echo "Bob: $BOB_PUB"
+echo "Carol: $CAROL_PUB"
