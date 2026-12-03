@@ -1,0 +1,3 @@
+import{describe,expect,it}from'vitest';import{selectUtxos,type Utxo}from'../experiments/utxo';
+const coins:Utxo[]=[{txid:'a',vout:0,address:'Alice',valueSats:60000},{txid:'b',vout:1,address:'Alice',valueSats:50000},{txid:'c',vout:0,address:'Mallory',valueSats:1000000}];
+describe('UTXO selection',()=>{it('selects owned inputs and calculates change',()=>expect(selectUtxos(coins,{from:'Alice',to:'Bob',amountSats:70000,feeSats:1000}).changeSats).toBe(39000));it('rejects insufficient funds',()=>expect(()=>selectUtxos(coins,{from:'Alice',to:'Bob',amountSats:200000,feeSats:0})).toThrow('Insufficient funds'))});
