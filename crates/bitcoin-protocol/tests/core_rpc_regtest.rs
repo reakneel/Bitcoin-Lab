@@ -6,7 +6,12 @@ async fn rust_rpc_client_reads_live_regtest_chain_and_peers() {
     let endpoint = std::env::var("BITCOIN_RPC_URL").expect("BITCOIN_RPC_URL");
     let username = std::env::var("BITCOIN_RPC_USER").expect("BITCOIN_RPC_USER");
     let password = std::env::var("BITCOIN_RPC_PASSWORD").expect("BITCOIN_RPC_PASSWORD");
-    let core = CoreRpcClient::new(endpoint, username, password).unwrap();
+    let core = CoreRpcClient::new(endpoint.clone(), username.clone(), password.clone()).unwrap();
+    let wallet = CoreRpcClient::new(
+        format!("{endpoint}/wallet/bitcoin-lab-acceptance"),
+        username,
+        password,
+    ).unwrap();
 
     let info = core.get_blockchain_info().await.unwrap();
     assert_eq!(info["chain"], "regtest");
@@ -55,6 +60,27 @@ async fn rust_rpc_client_reads_live_regtest_chain_and_peers() {
     assert!(mempool["size"].as_u64().is_some());
     let raw_mempool = core.get_raw_mempool().await.unwrap();
     assert!(raw_mempool.as_array().is_some());
+
+    // Build a real wallet-funded transaction without broadcasting it first.
+    let recipient = wallet.call("getnewaddress", serde_json::json!([])).await.unwrap();
+    let recipient = recipient.as_str().unwrap();
+    let outputs = serde_json::json!([{recipient: 0.01}]);
+    let funded = wallet.call(
+        "walletcreatefundedpsbt",
+        serde_json::json!([[], outputs, 0, {"lockUnspents": true}, true]),
+    ).await.unwrap();
+    let psbt = funded["psbt"].as_str().unwrap();
+    let processed = wallet.call("walletprocesspsbt", serde_json::json!([psbt])).await.unwrap();
+    assert_eq!(processed["complete"], true);
+    let finalized = wallet.call("finalizepsbt", serde_json::json!([processed["psbt"]])).await.unwrap();
+    assert_eq!(finalized["complete"], true);
+    let raw_hex = finalized["hex"].as_str().unwrap();
+    let positive_acceptance = core.test_mempool_accept(&[raw_hex.to_owned()]).await.unwrap();
+    assert_eq!(positive_acceptance[0]["allowed"], true);
+    let broadcast_txid = core.send_raw_transaction(raw_hex).await.unwrap();
+    assert!(broadcast_txid.as_str().is_some());
+    let mempool_after_broadcast = core.get_raw_mempool().await.unwrap();
+    assert!(mempool_after_broadcast.as_array().unwrap().iter().any(|id| id == &broadcast_txid));
 
     let tips = core.get_chain_tips().await.unwrap();
     assert!(tips.as_array().is_some_and(|items| {
