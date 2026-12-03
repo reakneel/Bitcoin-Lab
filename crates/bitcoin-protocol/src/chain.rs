@@ -3,7 +3,7 @@
 //! The node remains authoritative for block validity and chain selection.
 //! This module observes its active tip and emits connected/disconnected block
 //! paths; it is not an independent chain-selection implementation.
-use std::{fs, io, path::Path};
+use std::{fs, io, path::Path, sync::atomic::{AtomicU64, Ordering}};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -51,16 +51,20 @@ pub enum ChainError {
 #[derive(Debug, Serialize, Deserialize)]
 struct ChainStore { version: u32, history: Vec<BlockRef> }
 
+fn is_hash(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
 fn valid_history(history: &[BlockRef]) -> bool {
     if history.is_empty() { return true; }
-    if history.iter().any(|b| b.hash.len() != 64) { return false; }
+    if history.iter().any(|b| !is_hash(&b.hash)) { return false; }
     for pair in history.windows(2) {
         if pair[1].height != pair[0].height + 1
             || pair[1].previous_block_hash.as_deref() != Some(pair[0].hash.as_str()) { return false; }
     }
     history.first().is_some_and(|first| {
         if first.height == 0 { first.previous_block_hash.is_none() }
-        else { first.previous_block_hash.as_ref().is_some_and(|h| h.len() == 64) }
+        else { first.previous_block_hash.as_ref().is_some_and(|h| is_hash(h)) }
     })
 }
 
@@ -99,7 +103,9 @@ impl ChainTracker {
         let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
         fs::create_dir_all(parent)?;
         let bytes = serde_json::to_vec(&ChainStore { version: 1, history: self.recent.clone() })?;
-        let temp = path.with_extension(format!("tmp-{}", std::process::id()));
+        static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+        let sequence = TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+        let temp = path.with_extension(format!("tmp-{}-{sequence}", std::process::id()));
         {
             let mut file = fs::File::create(&temp)?;
             file.write_all(&bytes)?;
