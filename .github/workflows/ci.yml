@@ -86,6 +86,38 @@ jobs:
           NODE1_CLI_ARGS="-datadir=$DATADIR1 -rpcuser=$RPC_USER -rpcpassword=$RPC_PASSWORD" \
           NODE2_CLI_ARGS="-datadir=$DATADIR2 -rpcuser=$RPC_USER -rpcpassword=$RPC_PASSWORD -rpcport=29443" \
             sh scripts/regtest-mesh-smoke.sh
+          # Restart node 2 from the same datadir and require its active chain to survive.
+          BEFORE_RESTART_HASH=$(bitcoin-cli -regtest -datadir="$DATADIR2" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" -rpcport=29443 getbestblockhash)
+          bitcoin-cli -regtest -datadir="$DATADIR2" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" -rpcport=29443 stop
+          for attempt in $(seq 1 60); do
+            if ! bitcoin-cli -regtest -datadir="$DATADIR2" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" -rpcport=29443 getblockcount >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          if ! bitcoind -regtest -daemonwait -server -datadir="$DATADIR2" \
+            -debuglogfile="$DEBUG_LOG2" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" \
+            -rpcbind=127.0.0.1 -rpcallowip=127.0.0.1 -port=19444 -rpcport=29443 \
+            -fallbackfee=0.0002; then
+            cat "$DEBUG_LOG2" || true
+            exit 1
+          fi
+          AFTER_RESTART_HASH=$(bitcoin-cli -regtest -datadir="$DATADIR2" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" -rpcport=29443 getbestblockhash)
+          AFTER_RESTART_HEIGHT=$(bitcoin-cli -regtest -datadir="$DATADIR2" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" -rpcport=29443 getblockcount)
+          test "$AFTER_RESTART_HASH" = "$BEFORE_RESTART_HASH"
+          test "$AFTER_RESTART_HEIGHT" -eq 103
+          # Re-establish the peer after restart and prove both nodes still agree.
+          bitcoin-cli -regtest -datadir="$DATADIR2" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" -rpcport=29443 addnode 127.0.0.1:18444 onetry
+          for attempt in $(seq 1 60); do
+            NODE1_HASH=$(bitcoin-cli -regtest -datadir="$DATADIR1" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" getbestblockhash)
+            NODE2_HASH=$(bitcoin-cli -regtest -datadir="$DATADIR2" -rpcuser="$RPC_USER" -rpcpassword="$RPC_PASSWORD" -rpcport=29443 getbestblockhash)
+            if [ "$NODE1_HASH" = "$NODE2_HASH" ]; then
+              break
+            fi
+            sleep 1
+          done
+          test "$NODE1_HASH" = "$NODE2_HASH"
+          echo "Restart persistence passed: node 2 recovered height $AFTER_RESTART_HEIGHT and rejoined the mesh."
           export BITCOIN_RPC_URL="http://127.0.0.1:18443"
           export BITCOIN_RPC_USER="$RPC_USER"
           export BITCOIN_RPC_PASSWORD="$RPC_PASSWORD"
