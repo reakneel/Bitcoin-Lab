@@ -17,6 +17,26 @@ LOG_DIR="$RUNNER_TEMP/lnd-logs"
 LND_PIDS=()
 mkdir -p "$BITCOIN_DIR" "$LND_ROOT" "$LOG_DIR"
 
+# Use a dedicated CA and a CA:FALSE localhost server certificate. LND's
+# auto-generated tls.cert is a CA certificate and cannot be used as a TLS leaf.
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 \
+  -keyout "$LND_ROOT/ca.key" -out "$LND_ROOT/ca.crt" \
+  -subj "/CN=Bitcoin Lab Regtest CA" \
+  -addext "basicConstraints=critical,CA:TRUE" \
+  -addext "keyUsage=critical,keyCertSign,cRLSign"
+openssl req -newkey rsa:2048 -nodes \
+  -keyout "$LND_ROOT/server.key" -out "$LND_ROOT/server.csr" \
+  -subj "/CN=localhost"
+cat > "$LND_ROOT/server.ext" <<'EOF'
+basicConstraints=critical,CA:FALSE
+keyUsage=critical,digitalSignature,keyEncipherment
+extendedKeyUsage=serverAuth
+subjectAltName=DNS:localhost,IP:127.0.0.1
+EOF
+openssl x509 -req -in "$LND_ROOT/server.csr" \
+  -CA "$LND_ROOT/ca.crt" -CAkey "$LND_ROOT/ca.key" -CAcreateserial \
+  -out "$LND_ROOT/server.crt" -days 2 -sha256 -extfile "$LND_ROOT/server.ext"
+
 lncli_for() {
   local name="$1" rpc="$2"
   shift 2
@@ -60,7 +80,9 @@ start_lnd() {
     --bitcoind.zmqpubrawtx=tcp://127.0.0.1:28333 \
     --noseedbackup --nobootstrap --bitcoin.defaultchanconfs=1 \
     --listen=127.0.0.1:"$p2p" --rpclisten=127.0.0.1:"$rpc" \
-    --restlisten=127.0.0.1:"$rest" --debuglevel=info \
+    --restlisten=127.0.0.1:"$rest" \
+    --tls-cert-path="$LND_ROOT/server.crt" --tls-key-path="$LND_ROOT/server.key" \
+    --tlsextradomain=localhost --debuglevel=info \
     >"$LOG_DIR/$name.log" 2>&1 &
   LND_PIDS+=("$!")
 }
@@ -144,7 +166,7 @@ INVOICE_JSON=$(lncli_for carol 10011 addinvoice --amt=1000)
 PAYMENT_REQUEST=$(echo "$INVOICE_JSON" | jq -r .payment_request)
 MACAROON_PATH="$LND_ROOT/alice/data/chain/bitcoin/regtest/admin.macaroon"
 export LND_REST_URL="https://localhost:8080"
-export LND_TLS_CERT="$LND_ROOT/alice/tls.cert"
+export LND_TLS_CERT="$LND_ROOT/ca.crt"
 export LND_MACAROON_HEX=$(od -An -vtx1 "$MACAROON_PATH" | tr -d ' \n')
 export LND_DEST_PUBKEY="$CAROL_PUB"
 export LND_PAYMENT_REQUEST="$PAYMENT_REQUEST"
