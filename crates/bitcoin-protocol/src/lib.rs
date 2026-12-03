@@ -1,7 +1,8 @@
-//! Bitcoin Lab's protocol adapter and consensus primitives.
+//! Bitcoin Lab protocol adapters and consensus primitives.
 pub mod consensus;
 pub mod crypto;
 pub mod lightning;
 pub mod p2p;
 pub mod transaction;
+pub mod validation;
 pub mod wire;
