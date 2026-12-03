@@ -81,7 +81,7 @@ start_lnd() {
     --noseedbackup --nobootstrap --bitcoin.defaultchanconfs=1 \
     --listen=127.0.0.1:"$p2p" --rpclisten=127.0.0.1:"$rpc" \
     --restlisten=127.0.0.1:"$rest" \
-    --tls-cert-path="$LND_ROOT/server.crt" --tls-key-path="$LND_ROOT/server.key" \
+    --tlscertpath="$LND_ROOT/server.crt" --tlskeypath="$LND_ROOT/server.key" \
     --tlsextradomain=localhost --debuglevel=info \
     >"$LOG_DIR/$name.log" 2>&1 &
   LND_PIDS+=("$!")
