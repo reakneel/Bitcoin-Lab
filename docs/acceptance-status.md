@@ -4,25 +4,33 @@ Last implementation pass: December 2026
 
 ## Completed in this pass
 
-- Enabled rust-bitcoin's optional Bitcoin Core libconsensus binding in the workspace.
-- Added a public transaction-input script verification adapter that resolves spent outputs through a caller-supplied prevout callback.
-- Added tests for missing-prevout rejection and a successful OP_TRUE script spend.
-- Added a height-gated difficulty retarget helper: non-boundary heights preserve the previous compact target; boundary heights use the existing fourfold clamp and powLimit cap.
-- Added tests for the retarget interval boundary and invalid interval parameters.
-- Updated the README to describe the new interfaces and keep the remaining protocol limitations explicit.
+- Removed the deprecated libbitcoinconsensus feature dependency; current Bitcoin Core no longer provides libbitcoinconsensus as a supported full-node validation interface.
+- Added an authenticated Bitcoin Core JSON-RPC 1.0 client with Basic authentication and cookie-based construction.
+- Added RPC methods for chain/network information, block hash/block/header retrieval, UTXO queries, mempool acceptance, raw transaction broadcast, and block submission.
+- Routed transaction acceptance and block submission through the connected Bitcoin Core node rather than claiming local partial script validation is full consensus.
+- Added mock-server tests for authenticated RPC requests and preservation of Core RPC errors.
+- Added a two-node Regtest acceptance script that checks P2P connection, block synchronization, a competing branch, and chain convergence after reorganization.
+- Added a CI job that installs a pinned Bitcoin Core release and runs the two-node Regtest acceptance workflow.
+- Retained the existing protocol primitives and explicitly scoped their limitations.
 
-## Not complete / optimization backlog
+## Remaining implementation backlog
 
-- No persistent UTXO set or chainstate; no connect/disconnect, undo data, or reorganization handling.
-- No full block validator: merkle-root validation, transaction/block structural rules, coinbase maturity, subsidy/fee accounting, sigop/weight limits, BIP30, BIP68 contextual checks, and chain selection remain unimplemented as an integrated pipeline.
-- No network-parameterized difficulty engine for mainnet, testnet3/testnet4, signet, and regtest. In particular, testnet minimum-difficulty exceptions and complete contextual header rules remain outstanding.
-- The libconsensus adapter is only a script verifier. The caller still owns prevout correctness, activation flags, and all non-script validation. It is not a full current Bitcoin Core consensus engine.
-- P2P remains a transport/handshake/outbound-broadcast layer; headers synchronization, block download/validation, inbound peer lifecycle, peer discovery, inventory relay, compact blocks, and reorg synchronization are not complete.
-- Lightning remains an LND REST/router adapter; native BOLT channel state, HTLC lifecycle, commitment transactions, and on-chain recovery are not implemented by this repository.
+### Independent node / protocol completeness
+- No independent persistent UTXO database, block connect/disconnect, undo data, or chainstate recovery.
+- No independent complete block validator, subsidy/fee accounting, contextual lock-time validation, chain selection, or reorganization engine. These responsibilities are delegated to Bitcoin Core.
+- The standalone difficulty helper is not a complete network-parameterized difficulty engine; testnet minimum-difficulty rules and all network-specific exceptions are not implemented locally.
+- P2P code is still a transport/handshake/outbound-broadcast layer; it does not implement complete headers synchronization, block download/validation, inbound peer lifecycle, peer discovery/address management, inventory relay, compact blocks, or all BIP message state machines.
+- Lightning remains an LND REST/router adapter; native BOLT channel state, HTLC lifecycle, commitment transactions, and on-chain recovery are not implemented in this repository.
+
+### Acceptance and hardening
+- Confirm the latest GitHub Actions run is green; do not infer success from commit creation.
+- Extend Regtest tests to invalid transaction rejection, mempool relay, restart persistence, peer disconnect/reconnect, and more than two competing branches.
+- Add fuzzing and differential tests against Bitcoin Core.
+- Add a three-node LND Regtest environment with funded channels and real multi-hop payment, failure, timeout, and recovery tests.
+- Add secret handling, RPC TLS/allowlist guidance, rate limiting, and production threat modeling before exposing any RPC integration beyond localhost.
 
 ## Verification status
 
-- Unit tests were added for the new behavior.
-- GitHub source commits were pushed to main.
-- No GitHub Actions run or commit status was returned for the latest implementation commits during this pass. Therefore the latest code is **not marked CI-verified** here.
-- The regtest smoke script exists, but no live Bitcoin Core regtest session was run during this pass.
+- Source changes have been pushed to main.
+- The two-node Regtest workflow is now configured, but its result must be read from GitHub Actions before calling it passed.
+- A CI pass is not a substitute for production security review or full independent-node implementation.
