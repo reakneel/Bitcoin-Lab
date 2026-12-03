@@ -138,6 +138,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
       - name: Install pinned Bitcoin Core and LND binaries
         shell: bash
         run: |
