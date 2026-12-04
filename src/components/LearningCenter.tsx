@@ -4,6 +4,8 @@ import { learningModules } from "../content/learning";
 
 type Props = { stage: string };
 
+const powWork = [4, 8, 12, 16, 20, 24].map(bits => ({ bits: bits + " bits", expectedHashes: Math.pow(2, bits) }));
+
 const subsidy = [
   { epoch: "2009", height: "0", reward: 50 },
   { epoch: "2012", height: "210k", reward: 25 },
@@ -95,6 +97,25 @@ export default function LearningCenter({ stage }: Props) {
                 </ResponsiveContainer>
               </div>
               <div className="chart-footnote">* 2028、2032 为按协议高度推算的预计减半阶段，并非对实际发生日期的保证。当前 3.125 BTC 补贴自 2024 年第 4 次减半起生效。</div>
+            </div>
+          ) : topic.id === "pow" ? (
+            <div className="topic-chart">
+              <div className="topic-chart-heading">
+                <div><h4>PoW 搜索难度增长</h4><p>简化模型：目标每增加 1 bit 难度，期望尝试次数约翻倍</p></div>
+                <span>期望哈希次数 · log scale</span>
+              </div>
+              <div className="chart-wrap">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={powWork} margin={{ top: 12, right: 12, bottom: 0, left: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#26364a" />
+                    <XAxis dataKey="bits" stroke="#8293a8" tick={{ fontSize: 10 }} />
+                    <YAxis scale="log" domain={[10, "auto"]} allowDataOverflow stroke="#8293a8" tick={{ fontSize: 10 }} />
+                    <Tooltip contentStyle={{ background: "#101b29", border: "1px solid #35465d", borderRadius: 8, color: "#e8edf5" }} formatter={(value: number) => [value.toLocaleString() + " hashes", "期望尝试次数"]} />
+                    <Bar dataKey="expectedHashes" fill="#d9a34c" radius={[5, 5, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="chart-footnote">该图展示均匀随机哈希模型下的期望搜索工作量，不代表某个真实矿机的算力或实际出块时间。</div>
             </div>
           ) : (
             <div className="topic-diagram">
