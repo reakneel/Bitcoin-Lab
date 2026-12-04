@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { learningModules } from "../content/learning";
 
-type Props = { stage: string; onSelectLab: (lab: string) => void };
+type Props = { stage: string; onSelectLab: (lab: "sha256" | "merkle" | "pow" | "network" | "utxo" | "economics" | "lightning") => void };
 
 const powWork = [4, 8, 12, 16, 20, 24].map(bits => ({ bits: bits + " bits", expectedHashes: Math.pow(2, bits) }));
 
