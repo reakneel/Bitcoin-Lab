@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 type FeeEstimate = {
   targetBlocks: number;
@@ -70,6 +71,22 @@ export default function FeeEstimates() {
         </div>
       ) : (
         <p className="fee-empty">未获得可用估算时不会填入猜测值。请确认 RPC 服务支持 estimatesmartfee。</p>
+      )}
+      {estimates && (
+        <div className="fee-chart">
+          <div className="fee-chart-title"><strong>不同确认目标的费率对比</strong><span>实时 RPC · sat/vB</span></div>
+          <div className="fee-chart-area">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={estimates} margin={{ top: 10, right: 12, bottom: 0, left: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#26364a" />
+                <XAxis dataKey="targetBlocks" tickFormatter={(value) => value + " blocks"} stroke="#8293a8" tick={{ fontSize: 10 }} />
+                <YAxis stroke="#8293a8" tick={{ fontSize: 10 }} />
+                <Tooltip contentStyle={{ background: "#101b29", border: "1px solid #35465d", borderRadius: 8, color: "#e8edf5" }} formatter={(value: number) => [value == null ? "暂无估算" : value.toFixed(2) + " sat/vB", "费率"]} labelFormatter={(value) => "目标 " + value + " 个区块"} />
+                <Bar dataKey="feeRateSatPerVbyte" fill="#d9a34c" radius={[5, 5, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
       )}
     </section>
   );
