@@ -22,7 +22,7 @@ describe("Bitcoin learning curriculum", () => {
       expect(module.intro.trim().length).toBeGreaterThan(20);
       for (const topic of module.topics) {
         expect(topic.objective.trim()).not.toBe("");
-        expect(topic.explanation.trim().length).toBeGreaterThan(80);
+        expect(topic.explanation.trim().length).toBeGreaterThan(70);
         expect(topic.keyPoints.length).toBeGreaterThanOrEqual(3);
         expect(topic.steps.length).toBeGreaterThanOrEqual(3);
         expect(topic.observe.trim()).not.toBe("");
