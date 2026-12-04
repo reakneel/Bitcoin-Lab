@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { learningModules } from "../content/learning";
 
-type Props = { stage: string };
+type Props = { stage: string; onSelectLab: (lab: string) => void };
 
 const powWork = [4, 8, 12, 16, 20, 24].map(bits => ({ bits: bits + " bits", expectedHashes: Math.pow(2, bits) }));
 
@@ -37,9 +37,13 @@ const diagrams: Record<string, string[]> = {
   tradeoffs: ["链上全局结算", "通道锁定资金", "链下更新状态", "最终链上结算"]
 };
 
-export default function LearningCenter({ stage }: Props) {
+export default function LearningCenter({ stage, onSelectLab }: Props) {
   const module = learningModules.find(item => item.id === stage) ?? learningModules[0];
   const [topicId, setTopicId] = useState(module.topics[0].id);
+  const [completed, setCompleted] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem("bitcoin-lab-lessons") || "[]"); } catch { return []; }
+  });
+  useEffect(() => { try { localStorage.setItem("bitcoin-lab-lessons", JSON.stringify(completed)); } catch {} }, [completed]);
   useEffect(() => setTopicId(module.topics[0].id), [stage]);
   const topic = useMemo(() => module.topics.find(item => item.id === topicId) ?? module.topics[0], [module, topicId]);
   const diagram = diagrams[topic.id] ?? [];
@@ -52,14 +56,14 @@ export default function LearningCenter({ stage }: Props) {
           <h2>{module.number} / {module.title}</h2>
           <p>{module.intro}</p>
         </div>
-        <span className="learning-level">{module.subtitle}</span>
+        <div className="learning-progress"><span>{completed.length} / {learningModules.reduce((sum, item) => sum + item.topics.length, 0)} 节已完成</span><div><i style={{ width: `${completed.length / learningModules.reduce((sum, item) => sum + item.topics.length, 0) * 100}%` }} /></div><span className="learning-level">{module.subtitle}</span></div>
       </div>
 
       <div className="learning-layout">
         <nav className="topic-list" aria-label="本章知识点">
           {module.topics.map((item, index) => (
             <button key={item.id} className={topic.id === item.id ? "active" : ""} onClick={() => setTopicId(item.id)}>
-              <span>{String(index + 1).padStart(2, "0")}</span>{item.title}
+              <span>{completed.includes(item.id) ? "✓" : String(index + 1).padStart(2, "0")}</span>{item.title}
             </button>
           ))}
         </nav>
@@ -136,9 +140,9 @@ export default function LearningCenter({ stage }: Props) {
             <ol className="operation-steps">{topic.steps.map(step => <li key={step}>{step}</li>)}</ol>
           </div>
           <div className="observation-box"><strong>完成后应该观察到</strong><p>{topic.observe}</p></div>
-          <div className="lab-link-row">
-            <span>关联实验：<b>{topic.lab.toUpperCase()}</b></span>
-            <span>完成本节后，进入下方实验区验证你的理解 ↓</span>
+          <div className="lesson-actions">
+            <button className="lesson-complete" onClick={() => setCompleted(items => items.includes(topic.id) ? items.filter(id => id !== topic.id) : [...items, topic.id])}>{completed.includes(topic.id) ? "✓ 已完成本节（撤销）" : "标记本节完成"}</button>
+            <button className="lesson-lab" onClick={() => { onSelectLab(topic.lab); document.getElementById("lab-workbench")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>打开 {topic.lab.toUpperCase()} 实验 →</button>
           </div>
         </article>
       </div>
