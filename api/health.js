@@ -1,4 +1,5 @@
-// Minimal Vercel runtime probe. This does not claim a Bitcoin node is connected.
+// Minimal Vercel runtime probe. RPC configured means URL/auth settings exist;
+// only /api/node-status can confirm that the upstream endpoint actually responds.
 export default function handler(request, response) {
   response.setHeader("Cache-Control", "no-store, max-age=0");
   response.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -9,6 +10,11 @@ export default function handler(request, response) {
     return response.status(405).json({ status: "method_not_allowed" });
   }
 
+  const hasUrl = Boolean(process.env.BITCOIN_RPC_URL);
+  const hasUser = Boolean(process.env.BITCOIN_RPC_USER);
+  const hasPassword = Boolean(process.env.BITCOIN_RPC_PASSWORD);
+  const authPairValid = hasUser === hasPassword;
+
   return response.status(200).json({
     status: "ok",
     service: "bitcoin-lab-web",
@@ -17,7 +23,8 @@ export default function handler(request, response) {
     deployment: process.env.VERCEL_URL ?? "local",
     capabilities: {
       webInterface: true,
-      liveBitcoinRpcConfigured: Boolean(process.env.BITCOIN_RPC_URL && process.env.BITCOIN_RPC_USER && process.env.BITCOIN_RPC_PASSWORD),
+      liveBitcoinRpcConfigured: hasUrl && authPairValid,
+      rpcAuthentication: hasUser && hasPassword ? "basic" : "url-token-or-unauthenticated",
       nativeLightning: false
     }
   });
