@@ -25,6 +25,7 @@ export default async function handler(request, response) {
       verificationProgress: chain.verificationprogress,
       difficulty: chain.difficulty,
       connections: network.connections,
+      peers: network.connections,
       version: network.subversion,
       mempoolTransactions: mempool.size,
       mempoolBytes: mempool.bytes,
