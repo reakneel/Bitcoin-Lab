@@ -31,8 +31,8 @@ describe("GET /api/utxo", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("supports QuickNode URL-path token authentication without Basic credentials", async () => {
-    vi.stubEnv("BITCOIN_RPC_URL", "https://rpc.example.test/token/");
+  it("supports QuickNode URL-path token authentication and JSON-RPC 2.0", async () => {
+    vi.stubEnv("BITCOIN_RPC_URL", "https://wild-compatible-rain.btc.quiknode.pro/test-token/");
     const fetchMock = vi.fn().mockResolvedValueOnce({
       ok: true,
       json: async () => ({ result: {
@@ -50,7 +50,7 @@ describe("GET /api/utxo", () => {
     expect(response.body.scriptPubKey.address).toBe("bc1qexample");
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock.mock.calls[0][1].headers.authorization).toBeUndefined();
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body).method).toBe("gettxout");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({ jsonrpc: "2.0", method: "gettxout" });
   });
 
   it("retains Basic authentication compatibility for self-hosted Core gateways", async () => {
@@ -66,6 +66,7 @@ describe("GET /api/utxo", () => {
     await handler({ method: "GET", query: { txid, vout: "0" } }, response);
     expect(response.statusCode).toBe(404);
     expect(fetchMock.mock.calls[0][1].headers.authorization).toMatch(/^Basic /);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).jsonrpc).toBe("1.0");
   });
 
   it("rejects a partial Basic credential pair", async () => {
