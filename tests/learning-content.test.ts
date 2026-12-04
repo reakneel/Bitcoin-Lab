@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { learningModules } from "../src/content/learning";
+import { roadmap } from "../src/content/roadmap";
 
 const supportedLabs = new Set(["sha256", "merkle", "pow", "network", "utxo", "economics", "lightning"]);
 
@@ -29,4 +30,13 @@ describe("Bitcoin learning curriculum", () => {
       }
     }
   });
+  it("keeps the navigation roadmap aligned with the learning curriculum", () => {
+    expect(roadmap.map(module => module.id)).toEqual(learningModules.map(module => module.id));
+    for (const module of roadmap) {
+      const curriculumModule = learningModules.find(item => item.id === module.id);
+      expect(curriculumModule?.title).toBe(module.title);
+      expect(module.labs.length).toBeGreaterThan(0);
+    }
+  });
+
 });
