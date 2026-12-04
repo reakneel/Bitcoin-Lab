@@ -38,7 +38,6 @@ export default async function handler(request, response) {
   }
 
   try {
-    const bestBlock = await callBitcoinRpc("getbestblockhash");
     const output = await callBitcoinRpc("gettxout", [txid.toLowerCase(), vout, true]);
     if (!output) {
       return sendJson(response, 404, {
@@ -56,7 +55,7 @@ export default async function handler(request, response) {
       status: "ok",
       txid: txid.toLowerCase(),
       vout,
-      bestBlock,
+      bestBlock: output.bestblock,
       confirmations: output.confirmations,
       coinbase: Boolean(output.coinbase),
       valueBtc: output.value,

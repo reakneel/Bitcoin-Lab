@@ -35,9 +35,8 @@ describe("GET /api/utxo", () => {
     vi.stubEnv("BITCOIN_RPC_USER", "readonly");
     vi.stubEnv("BITCOIN_RPC_PASSWORD", "secret");
     const fetchMock = vi.fn()
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ result: "b".repeat(64), error: null }) })
       .mockResolvedValueOnce({ ok: true, json: async () => ({ result: {
-        value: 0.00123456, confirmations: 12, coinbase: false,
+        bestblock: "b".repeat(64), value: 0.00123456, confirmations: 12, coinbase: false,
         scriptPubKey: { hex: "0014abcd", type: "witness_v0_keyhash", address: "bc1qexample" }
       }, error: null }) });
     vi.stubGlobal("fetch", fetchMock);
@@ -48,8 +47,8 @@ describe("GET /api/utxo", () => {
     expect(response.body.txid).toBe(txid);
     expect(response.body.vout).toBe(2);
     expect(response.body.scriptPubKey.address).toBe("bc1qexample");
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(JSON.parse(fetchMock.mock.calls[1][1].body).method).toBe("gettxout");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).method).toBe("gettxout");
   });
 
   it("reports spent or unknown outputs without fabricating a balance", async () => {
@@ -57,7 +56,6 @@ describe("GET /api/utxo", () => {
     vi.stubEnv("BITCOIN_RPC_USER", "readonly");
     vi.stubEnv("BITCOIN_RPC_PASSWORD", "secret");
     const fetchMock = vi.fn()
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ result: "b".repeat(64), error: null }) })
       .mockResolvedValueOnce({ ok: true, json: async () => ({ result: null, error: null }) });
     vi.stubGlobal("fetch", fetchMock);
     const response = responseMock();
