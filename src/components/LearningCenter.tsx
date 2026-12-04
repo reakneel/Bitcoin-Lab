@@ -141,7 +141,7 @@ export default function LearningCenter({ stage, onSelectLab }: Props) {
           </div>
           <div className="observation-box"><strong>完成后应该观察到</strong><p>{topic.observe}</p></div>
           <div className="lesson-actions">
-            <button className="lesson-complete" onClick={() => setCompleted(items => items.includes(topic.id) ? items.filter(id => id !== topic.id) : [...items, topic.id])}>{completed.includes(topic.id) ? "✓ 已完成本节（撤销）" : "标记本节完成"}</button>
+            <button className="lesson-complete" onClick={() => { setCompleted(items => items.includes(topic.id) ? items.filter(id => id !== topic.id) : [...items, topic.id]); window.dispatchEvent(new Event("bitcoin-lab-progress")); }}>{completed.includes(topic.id) ? "✓ 已完成本节（撤销）" : "标记本节完成"}</button>
             <button className="lesson-lab" onClick={() => { onSelectLab(topic.lab as "sha256" | "merkle" | "pow" | "network" | "utxo" | "economics" | "lightning"); document.getElementById("lab-workbench")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>打开 {topic.lab.toUpperCase()} 实验 →</button>
           </div>
         </article>
