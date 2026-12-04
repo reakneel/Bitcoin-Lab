@@ -73,3 +73,8 @@ Until those variables are configured, the UI explicitly reports that the node is
 - `GET /api/transaction?txid=<64-hex-txid>` returns transaction size, confirmation metadata, inputs, and outputs.
 
 Both endpoints use the server-only Bitcoin Core RPC credentials. They accept no arbitrary RPC method or parameter list and never broadcast transactions. Block lookup is limited to the active chain. Historical transaction lookup requires Bitcoin Core's transaction index (`-txindex`); unconfirmed mempool transactions can also be queried. These endpoints remain unavailable until the private HTTPS RPC gateway is configured.
+
+
+## Read-only UTXO lookup
+
+`GET /api/utxo?txid=<64-hex-txid>&vout=0` checks one transaction output using Bitcoin Core's `gettxout` RPC (including the mempool). It returns the current unspent value in BTC and satoshis, confirmation count, script type/address, and the best-block hash. A spent or unknown output returns `404 utxo_spent_or_unknown`. This lookup reads the node's UTXO set and does **not** require `-txindex`; historical transaction lookup via `/api/transaction` still requires `-txindex` for confirmed transactions.
