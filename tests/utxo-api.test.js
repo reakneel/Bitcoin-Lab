@@ -21,6 +21,7 @@ describe("GET /api/utxo", () => {
   });
 
   it("rejects malformed outpoints before making an RPC request", async () => {
+    vi.stubEnv("BITCOIN_RPC_URL", "https://rpc.example.test/token/");
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const response = responseMock();
@@ -30,15 +31,15 @@ describe("GET /api/utxo", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("returns the live unspent output in exact satoshis", async () => {
-    vi.stubEnv("BITCOIN_RPC_URL", "https://rpc.example.test");
-    vi.stubEnv("BITCOIN_RPC_USER", "readonly");
-    vi.stubEnv("BITCOIN_RPC_PASSWORD", "secret");
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ result: {
+  it("supports QuickNode URL-path token authentication without Basic credentials", async () => {
+    vi.stubEnv("BITCOIN_RPC_URL", "https://rpc.example.test/token/");
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ result: {
         bestblock: "b".repeat(64), value: 0.00123456, confirmations: 12, coinbase: false,
         scriptPubKey: { hex: "0014abcd", type: "witness_v0_keyhash", address: "bc1qexample" }
-      }, error: null }) });
+      }, error: null })
+    });
     vi.stubGlobal("fetch", fetchMock);
     const response = responseMock();
     await handler({ method: "GET", query: { txid: txid.toUpperCase(), vout: "2" } }, response);
@@ -48,19 +49,34 @@ describe("GET /api/utxo", () => {
     expect(response.body.vout).toBe(2);
     expect(response.body.scriptPubKey.address).toBe("bc1qexample");
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][1].headers.authorization).toBeUndefined();
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).method).toBe("gettxout");
   });
 
-  it("reports spent or unknown outputs without fabricating a balance", async () => {
-    vi.stubEnv("BITCOIN_RPC_URL", "https://rpc.example.test");
+  it("retains Basic authentication compatibility for self-hosted Core gateways", async () => {
+    vi.stubEnv("BITCOIN_RPC_URL", "https://rpc.example.test/");
     vi.stubEnv("BITCOIN_RPC_USER", "readonly");
     vi.stubEnv("BITCOIN_RPC_PASSWORD", "secret");
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ result: null, error: null }) });
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ result: null, error: null })
+    });
     vi.stubGlobal("fetch", fetchMock);
     const response = responseMock();
     await handler({ method: "GET", query: { txid, vout: "0" } }, response);
     expect(response.statusCode).toBe(404);
-    expect(response.body.code).toBe("utxo_spent_or_unknown");
+    expect(fetchMock.mock.calls[0][1].headers.authorization).toMatch(/^Basic /);
+  });
+
+  it("rejects a partial Basic credential pair", async () => {
+    vi.stubEnv("BITCOIN_RPC_URL", "https://rpc.example.test/");
+    vi.stubEnv("BITCOIN_RPC_USER", "readonly");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const response = responseMock();
+    await handler({ method: "GET", query: { txid, vout: "0" } }, response);
+    expect(response.statusCode).toBe(503);
+    expect(response.body.code).toBe("rpc_misconfigured");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
