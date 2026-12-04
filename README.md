@@ -7,7 +7,7 @@ Bitcoin Lab is a protocol laboratory with a browser learning interface and a Rus
 - **secp256k1:** compressed public-key derivation, DER ECDSA signing/verification, and BIP340 Schnorr signing/verification.
 - **Block headers and difficulty research:** exact 80-byte header serialization, double-SHA-256 block hash, compact target conversion, proof-of-work comparison, and a network-parameterized next-work calculator covering retarget boundaries, fourfold timespan clamping, testnet minimum-difficulty exceptions, and regtest no-retargeting. It still does not validate full contextual header ancestry, median-time-past, or every network deployment rule.
 - **Transactions:** canonical Bitcoin consensus serialization/deserialization and txid/wtxid access through rust-bitcoin.
-- **Bitcoin Core RPC:** authenticated JSON-RPC 1.0 client supporting chain/network information, block and header retrieval, UTXO queries, mempool acceptance, raw transaction broadcast, block submission, and peer/mempool inspection.
+- **Bitcoin Core RPC:** authenticated JSON-RPC client supporting chain/network information, block and header retrieval, UTXO queries, mempool acceptance, raw transaction broadcast, block submission, and peer/mempool inspection.
 - **Chain tracking:** reorg-aware active-chain observer that bootstraps a bounded recent-header window, emits connected/disconnected paths, and can persist/recover its validated header window through an atomic JSON-file replacement. This is a header index, not a UTXO database or independent chainstate.
 - **Validation boundary:** transaction acceptance is delegated to Core against its active UTXO set and mempool policy; block submission delegates full contextual block validation to Core.
 - **P2P primitives:** Bitcoin message envelope framing, async TCP transport, version/verack handshake with minimum-version, message-order, duplicate-message, and self-connection checks; the local version advertises transaction-relay support. Outbound peer broadcasting is supported. This is not a complete independent P2P node.
@@ -25,9 +25,9 @@ Requirements: Node.js 22+, npm 10+, stable Rust toolchain, and (for live integra
 
 ## Vercel deployment
 
-The browser learning interface is deployed at https://bitcoin-lab-test2022satres-projects.vercel.app and is automatically rebuilt from `main`. Vercel serves the Vite/React frontend only. The Rust protocol crate, Bitcoin Core RPC service, and LND adapter are not hosted as Vercel functions; real-node integration is exercised separately by the Regtest CI jobs.
+The browser learning interface and read-only Bitcoin explorer are deployed at https://bitcoin-lab-test2022satres-projects.vercel.app and are automatically rebuilt from `main`. Vercel serves the web application and narrowly scoped serverless read-only RPC routes. The Rust protocol crate and long-running Bitcoin Core/LND services are not hosted as Vercel functions.
 
-The deployed UI currently provides educational simulations. It does not connect the browser to a live Bitcoin node, sign transactions, or broadcast mainnet transactions. The `/api/health` endpoint reports the Vercel function runtime and deployed commit; its capability flags intentionally report live Bitcoin RPC and native Lightning as unavailable. Keep RPC credentials, macaroon values, and wallet secrets out of Vite client-side environment variables.
+The learning modules remain educational simulations. Live chain, block, transaction, and UTXO data are fetched server-side from the configured Bitcoin RPC provider. The UI must not present sample/simulated values as live node data. Keep RPC credentials server-side; never use `VITE_*` variables for secrets.
 
 ## Bitcoin Core RPC
 
@@ -53,28 +53,25 @@ The difficulty calculator models Bitcoin-style retarget boundaries, fourfold tim
 
 Do not use this project to custody funds or broadcast mainnet transactions until it has undergone security review and end-to-end validation. Regtest success demonstrates integration behavior, not production readiness.
 
+## Connect QuickNode or Bitcoin Core to the Vercel dashboard
 
-## Connect a real Bitcoin Core node to the Vercel dashboard
+Configure the following **server-side** Vercel Production environment variable:
 
-The web dashboard includes a read-only `/api/node-status` endpoint. To enable it, configure these **server-side** Vercel environment variables for the deployment:
+- `BITCOIN_RPC_URL`: the complete HTTPS Bitcoin RPC endpoint URL copied from QuickNode, including its token path, for example `https://your-endpoint-name.btc.quiknode.pro/your-token/`.
 
-- `BITCOIN_RPC_URL`: an HTTPS URL for a private Bitcoin Core RPC gateway.
-- `BITCOIN_RPC_USER`: the dedicated RPC username.
-- `BITCOIN_RPC_PASSWORD`: the dedicated RPC password.
+QuickNode URL-path token authentication does not require `BITCOIN_RPC_USER` or `BITCOIN_RPC_PASSWORD`. The application sends JSON-RPC requests directly to the complete endpoint URL. For a self-hosted Bitcoin Core gateway using HTTP Basic authentication, optionally set both `BITCOIN_RPC_USER` and `BITCOIN_RPC_PASSWORD`; either set both or leave both unset. Never paste a token into source code, browser code, or logs.
 
-Do not expose Bitcoin Core RPC directly to the public internet and do not put credentials in `VITE_*` variables. The endpoint only calls `getblockchaininfo`, `getnetworkinfo`, `getmempoolinfo`, and `getpeerinfo`; it has no arbitrary RPC method parameter and cannot submit transactions or control wallets. It requires HTTPS except for localhost development. Place an authenticated HTTPS gateway or private network connector in front of the node, restrict it to read-only methods, and use a dedicated low-privilege credential. After setting the variables, redeploy the Vercel project.
+The read-only dashboard routes call only fixed methods: `getblockchaininfo`, `getnetworkinfo`, `getmempoolinfo`, `getblockhash`, `getblock`, `getrawtransaction`, and `gettxout`. They do not accept arbitrary RPC method names and do not expose wallet operations or transaction broadcast. Keep the endpoint URL secret because it contains the QuickNode token. After changing environment variables, redeploy the Vercel project.
 
-Until those variables are configured, the UI explicitly reports that the node is not configured rather than showing fabricated chain data.
-
+`GET /api/health` confirms the web runtime and whether RPC settings are present. `GET /api/node-status` performs live upstream RPC calls; only a `200` response with `status: "connected"` confirms that QuickNode is reachable and responding.
 
 ## Read-only block and transaction explorer
 
 - `GET /api/block?height=840000` resolves the active-chain block and returns a compact summary plus up to 20 transaction IDs.
 - `GET /api/transaction?txid=<64-hex-txid>` returns transaction size, confirmation metadata, inputs, and outputs.
 
-Both endpoints use the server-only Bitcoin Core RPC credentials. They accept no arbitrary RPC method or parameter list and never broadcast transactions. Block lookup is limited to the active chain. Historical transaction lookup requires Bitcoin Core's transaction index (`-txindex`); unconfirmed mempool transactions can also be queried. These endpoints remain unavailable until the private HTTPS RPC gateway is configured.
-
+Historical transaction lookup requires the provider to support the relevant transaction-index lookup. QuickNode's Bitcoin endpoint documents Mainnet and Testnet4 support; check the endpoint network and available methods before relying on testnet data.
 
 ## Read-only UTXO lookup
 
-`GET /api/utxo?txid=<64-hex-txid>&vout=0` checks one transaction output using Bitcoin Core's `gettxout` RPC (including the mempool). It returns the current unspent value in BTC and satoshis, confirmation count, script type/address, and the best-block hash. A spent or unknown output returns `404 utxo_spent_or_unknown`. This lookup reads the node's UTXO set and does **not** require `-txindex`; historical transaction lookup via `/api/transaction` still requires `-txindex` for confirmed transactions.
+`GET /api/utxo?txid=<64-hex-txid>&vout=0` checks one transaction output using Bitcoin Core's `gettxout` RPC (including the mempool). It returns the current unspent value in BTC and satoshis, confirmation count, script type/address, and the best-block hash. A spent or unknown output returns `404 utxo_spent_or_unknown`. This lookup reads the node's UTXO set and does **not** require `-txindex`.
