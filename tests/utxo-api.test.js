@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import handler from "../utxo.js";
+import handler from "../api/utxo.js";
 
 function responseMock() {
   const headers = new Map();
