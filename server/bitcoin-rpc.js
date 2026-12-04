@@ -33,7 +33,11 @@ function config() {
   if (hasUser) {
     headers.authorization = "Basic " + Buffer.from(BITCOIN_RPC_USER + ":" + BITCOIN_RPC_PASSWORD).toString("base64");
   }
-  return { url: BITCOIN_RPC_URL, headers };
+
+  // QuickNode's Bitcoin gateway documents JSON-RPC 2.0; Bitcoin Core's
+  // self-hosted RPC interface continues to use JSON-RPC 1.0.
+  const jsonRpcVersion = url.hostname.endsWith(".quiknode.pro") ? "2.0" : "1.0";
+  return { url: BITCOIN_RPC_URL, headers, jsonRpcVersion };
 }
 
 export async function callBitcoinRpc(method, params = []) {
@@ -44,7 +48,7 @@ export async function callBitcoinRpc(method, params = []) {
     const response = await fetch(settings.url, {
       method: "POST",
       headers: settings.headers,
-      body: JSON.stringify({ jsonrpc: "1.0", id: method, method, params }),
+      body: JSON.stringify({ jsonrpc: settings.jsonRpcVersion, id: method, method, params }),
       signal: controller.signal
     });
     if (!response.ok) {
